@@ -345,6 +345,11 @@ class WizardDialogViewModel(
         recalculate()
     }
 
+    fun removeFoodECarbs() {
+        _uiState.update { it.copy(foodECarbs = null) }
+        recalculate()
+    }
+
     // The note and the alarm recalculate too: the confirmation and the record-only path read them from the
     // wizard of the last calculation, so a change made last was lost (#5415).
     fun updateNotes(value: String) {

@@ -3,7 +3,6 @@ package app.aaps.ui.compose.carbsDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -39,7 +37,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
@@ -79,6 +76,7 @@ import app.aaps.ui.compose.overview.chips.CobUiState
 import app.aaps.ui.compose.overview.chips.IobUiState
 import app.aaps.ui.compose.overview.graphs.BgInfoUiState
 import app.aaps.ui.compose.wizardDialog.FoodButton
+import app.aaps.ui.compose.wizardDialog.FoodECarbsRow
 import app.aaps.ui.compose.wizardDialog.FoodSheetHost
 import kotlinx.coroutines.flow.StateFlow
 
@@ -372,22 +370,8 @@ internal fun CarbsDialogContent(
                         )
                         // Estimate the meal with AI or scan a product.
                         if (uiState.foodAvailable) FoodButton(onClick = onFoodClick)
-                        // The extended carbs of the estimate, so the person sees them before the confirmation.
                         uiState.foodECarbs?.let { eCarbs ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = stringResource(
-                                        InterfacesStrings.wizard_ecarbs,
-                                        eCarbs.grams, eCarbs.durationHours, eCarbs.delayMinutes + uiState.timeOffsetMinutes
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = ElementType.CARBS.color(),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(onClick = onRemoveFoodECarbs) {
-                                    Text(stringResource(UiStrings.wizard_food_remove_item))
-                                }
-                            }
+                            FoodECarbsRow(eCarbs, eCarbs.delayMinutes + uiState.timeOffsetMinutes, onRemoveFoodECarbs)
                         }
                     }
 

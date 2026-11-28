@@ -380,6 +380,25 @@ internal class WizardDialogViewModelTest {
     }
 
     @Test
+    fun `removing the food eCarbs keeps the carbs and the note`() = runTest(mainDispatcher.scheduler) {
+        whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
+        sut.food.openFood()
+        sut.food.updateFoodDescription("pasta")
+        sut.food.analyzeFood()
+        advanceUntilIdle()
+        sut.applyFood()
+
+        val carbsBefore = sut.uiState.value.carbs
+        sut.removeFoodECarbs()
+
+        val state = sut.uiState.value
+        assertThat(state.foodECarbs).isNull()
+        assertThat(state.carbs).isEqualTo(carbsBefore)
+        assertThat(state.carbsType).isEqualTo(CarbsType.BREAD)
+        assertThat(state.notes).isEqualTo("Pasta, tomato sauce")
+    }
+
+    @Test
     fun `a description gives a proposal that goes nowhere until it is confirmed`() = runTest(mainDispatcher.scheduler) {
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
         sut.food.openFood()

@@ -230,7 +230,8 @@ fun WizardDialogScreen(
         onNavigateBack = onNavigateBack,
         onConfirmClick = { showConfirmation = true },
         onSettingsClick = { showSettings = true },
-        onFoodClick = viewModel.food::openFood
+        onFoodClick = viewModel.food::openFood,
+        onRemoveFoodECarbs = viewModel::removeFoodECarbs
     )
 }
 
@@ -259,7 +260,8 @@ internal fun WizardDialogContent(
     onNavigateBack: () -> Unit,
     onConfirmClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    onFoodClick: () -> Unit = {}
+    onFoodClick: () -> Unit = {},
+    onRemoveFoodECarbs: () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
@@ -703,6 +705,9 @@ internal fun WizardDialogContent(
 
                         // Estimate the meal with AI. Only with an API key.
                         if (uiState.foodAvailable) FoodButton(onClick = onFoodClick)
+                        uiState.foodECarbs?.let { eCarbs ->
+                            FoodECarbsRow(eCarbs, eCarbs.delayMinutes + uiState.carbTime, onRemoveFoodECarbs)
+                        }
 
                         // Carbs type selector
                         Row(

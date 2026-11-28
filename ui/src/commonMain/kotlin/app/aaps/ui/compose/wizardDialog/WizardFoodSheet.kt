@@ -156,6 +156,26 @@ internal fun FoodButton(onClick: () -> Unit) {
 }
 
 /**
+ * The extended carbs of a food estimate, so the person sees them before the confirmation, with a button that removes them.
+ *
+ * @param startMinutes minutes from now until the eCarbs start
+ */
+@Composable
+internal fun FoodECarbsRow(eCarbs: FoodECarbs, startMinutes: Int, onRemove: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(InterfacesStrings.wizard_ecarbs, eCarbs.grams, eCarbs.durationHours, startMinutes),
+            style = MaterialTheme.typography.bodyMedium,
+            color = ElementType.CARBS.color(),
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onRemove) {
+            Text(stringResource(UiStrings.wizard_food_remove_item))
+        }
+    }
+}
+
+/**
  * The dialog that estimates a meal. The person describes the meal, adds a photo or scans the barcode of a product, then checks
  * and changes the proposal. Nothing goes into the dialog behind it until the person taps the button of the last step.
  *
