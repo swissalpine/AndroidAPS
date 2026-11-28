@@ -2,6 +2,7 @@ package app.aaps.ui.compose.carbsDialog
 
 import androidx.compose.runtime.Immutable
 import app.aaps.core.data.model.GlucoseUnit
+import app.aaps.ui.compose.wizardDialog.FoodECarbs
 
 @Immutable
 data class CarbsDialogUiState(
@@ -22,6 +23,8 @@ data class CarbsDialogUiState(
     val alarmSetByUser: Boolean = false,
     val bolusReminderChecked: Boolean = false,
     val notes: String = "",
+    /** The extended carbs that the person took from a food estimate. They are stored together with [carbs]. */
+    val foodECarbs: FoodECarbs? = null,
     val eventTime: Long = 0L,
     val eventTimeOriginal: Long = 0L,
 
@@ -42,7 +45,13 @@ data class CarbsDialogUiState(
     val activityTtTarget: Double = 0.0,
     val activityTtDuration: Int = 0,
     val maxCarbsDurationHours: Long = 10,
-    val simpleMode: Boolean = true
+    val simpleMode: Boolean = true,
+    /** The food button is shown: the AI can estimate a meal (an API key is saved), or the camera can scan a barcode. */
+    val foodAvailable: Boolean = false,
+    /** The AI can estimate a meal. */
+    val foodAiAvailable: Boolean = false,
+    /** The camera can scan the barcode of a product. */
+    val foodBarcodeAvailable: Boolean = false
 )
 
 val CarbsDialogUiState.eventTimeChanged: Boolean

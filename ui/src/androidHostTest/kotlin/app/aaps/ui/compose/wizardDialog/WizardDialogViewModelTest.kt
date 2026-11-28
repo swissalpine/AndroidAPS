@@ -303,14 +303,14 @@ internal class WizardDialogViewModelTest {
     @Test
     fun `a weight that is changed moves the numbers of that food, and the extended carbs follow the rule`() = runTest(mainDispatcher.scheduler) {
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(breadAnalysis))
-        sut.openFood()
-        sut.updateFoodDescription("bread with cheese")
-        sut.analyzeFood()
+        sut.food.openFood()
+        sut.food.updateFoodDescription("bread with cheese")
+        sut.food.analyzeFood()
         advanceUntilIdle()
 
-        sut.updateFoodItemGrams(0, 30) // the bread weighs half
+        sut.food.updateFoodItemGrams(0, 30) // the bread weighs half
 
-        var food = sut.foodState.value
+        var food = sut.food.foodState.value
         assertThat(food.items[0]).isEqualTo(FoodItem("Bread", 30, 15, fat = 2, protein = 3))
         assertThat(food.items[1]).isEqualTo(breadAnalysis.items[1])
         assertThat(food.carbs).isEqualTo(15)
@@ -321,9 +321,9 @@ internal class WizardDialogViewModelTest {
         assertThat(food.eCarbsDurationHours).isEqualTo(0)
 
         // Back to the first weight: counted from the original, so there is no rounding drift.
-        sut.updateFoodItemGrams(0, 60)
+        sut.food.updateFoodItemGrams(0, 60)
 
-        food = sut.foodState.value
+        food = sut.food.foodState.value
         assertThat(food.items).isEqualTo(breadAnalysis.items)
         assertThat(food.carbs).isEqualTo(30)
         assertThat(food.fat).isEqualTo(10)
@@ -337,16 +337,16 @@ internal class WizardDialogViewModelTest {
     fun `the weight of a food with no known weight or of a product cannot be changed`() = runTest(mainDispatcher.scheduler) {
         val unknown = breadAnalysis.copy(items = listOf(FoodItem("Sauce", 0, 10)))
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(unknown))
-        sut.openFood()
-        sut.updateFoodDescription("sauce")
-        sut.analyzeFood()
+        sut.food.openFood()
+        sut.food.updateFoodDescription("sauce")
+        sut.food.analyzeFood()
         advanceUntilIdle()
-        val before = sut.foodState.value
+        val before = sut.food.foodState.value
 
-        sut.updateFoodItemGrams(0, 50)
-        sut.updateFoodItemGrams(5, 50) // no such item
+        sut.food.updateFoodItemGrams(0, 50)
+        sut.food.updateFoodItemGrams(5, 50) // no such item
 
-        assertThat(sut.foodState.value).isEqualTo(before)
+        assertThat(sut.food.foodState.value).isEqualTo(before)
     }
 
     @Test
@@ -366,9 +366,9 @@ internal class WizardDialogViewModelTest {
     @Test
     fun `choosing a carbs type again drops the food eCarbs`() = runTest(mainDispatcher.scheduler) {
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
-        sut.openFood()
-        sut.updateFoodDescription("pasta")
-        sut.analyzeFood()
+        sut.food.openFood()
+        sut.food.updateFoodDescription("pasta")
+        sut.food.analyzeFood()
         advanceUntilIdle()
         sut.applyFood()
         assertThat(sut.uiState.value.foodECarbs).isNotNull()
@@ -382,13 +382,13 @@ internal class WizardDialogViewModelTest {
     @Test
     fun `a description gives a proposal that goes nowhere until it is confirmed`() = runTest(mainDispatcher.scheduler) {
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
-        sut.openFood()
-        sut.updateFoodDescription("150 g cooked pasta")
+        sut.food.openFood()
+        sut.food.updateFoodDescription("150 g cooked pasta")
 
-        sut.analyzeFood()
+        sut.food.analyzeFood()
         advanceUntilIdle()
 
-        val food = sut.foodState.value
+        val food = sut.food.foodState.value
         assertThat(food.step).isEqualTo(FoodStep.RESULT)
         assertThat(food.carbs).isEqualTo(45)
         assertThat(food.eCarbs).isEqualTo(12)
@@ -402,9 +402,9 @@ internal class WizardDialogViewModelTest {
     fun `confirming puts the eCarbs and the note into the wizard and closes the dialog`() = runTest(mainDispatcher.scheduler) {
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
         sut.updateNotes("before lunch")
-        sut.openFood()
-        sut.updateFoodDescription("pasta")
-        sut.analyzeFood()
+        sut.food.openFood()
+        sut.food.updateFoodDescription("pasta")
+        sut.food.analyzeFood()
         advanceUntilIdle()
 
         sut.applyFood()
@@ -414,18 +414,18 @@ internal class WizardDialogViewModelTest {
         assertThat(state.carbsType).isEqualTo(CarbsType.BREAD)
         // What the person typed stays, the food is added behind it.
         assertThat(state.notes).isEqualTo("before lunch, Pasta, tomato sauce")
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.HIDDEN)
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.HIDDEN)
     }
 
     @Test
     fun `the numbers of the proposal can be changed before they are used`() = runTest(mainDispatcher.scheduler) {
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
-        sut.openFood()
-        sut.updateFoodDescription("pasta")
-        sut.analyzeFood()
+        sut.food.openFood()
+        sut.food.updateFoodDescription("pasta")
+        sut.food.analyzeFood()
         advanceUntilIdle()
 
-        sut.updateFoodECarbs(0)
+        sut.food.updateFoodECarbs(0)
         sut.applyFood()
 
         // No extended carbs: the wizard keeps the split of its carbs type.
@@ -435,29 +435,29 @@ internal class WizardDialogViewModelTest {
     @Test
     fun `setting the extended carbs to zero clears delay and duration, and a duration is at least one hour`() = runTest(mainDispatcher.scheduler) {
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
-        sut.openFood()
-        sut.updateFoodDescription("pasta")
-        sut.analyzeFood()
+        sut.food.openFood()
+        sut.food.updateFoodDescription("pasta")
+        sut.food.analyzeFood()
         advanceUntilIdle()
 
-        sut.updateFoodECarbsDuration(0)
-        assertThat(sut.foodState.value.eCarbsDurationHours).isEqualTo(1)
+        sut.food.updateFoodECarbsDuration(0)
+        assertThat(sut.food.foodState.value.eCarbsDurationHours).isEqualTo(1)
 
-        sut.updateFoodECarbs(0)
-        assertThat(sut.foodState.value.eCarbsDelayMinutes).isEqualTo(0)
-        assertThat(sut.foodState.value.eCarbsDurationHours).isEqualTo(0)
+        sut.food.updateFoodECarbs(0)
+        assertThat(sut.food.foodState.value.eCarbsDelayMinutes).isEqualTo(0)
+        assertThat(sut.food.foodState.value.eCarbsDurationHours).isEqualTo(0)
     }
 
     @Test
     fun `a failed request goes back to the input with the reason, and the text stays`() = runTest(mainDispatcher.scheduler) {
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Failure(FoodAnalysisFailure.NETWORK))
-        sut.openFood()
-        sut.updateFoodDescription("pasta")
+        sut.food.openFood()
+        sut.food.updateFoodDescription("pasta")
 
-        sut.analyzeFood()
+        sut.food.analyzeFood()
         advanceUntilIdle()
 
-        val food = sut.foodState.value
+        val food = sut.food.foodState.value
         assertThat(food.step).isEqualTo(FoodStep.INPUT)
         assertThat(food.failure).isEqualTo(FoodAnalysisFailure.NETWORK)
         assertThat(food.description).isEqualTo("pasta")
@@ -465,27 +465,27 @@ internal class WizardDialogViewModelTest {
 
     @Test
     fun `nothing is asked without a text and without a photo`() = runTest(mainDispatcher.scheduler) {
-        sut.openFood()
+        sut.food.openFood()
 
-        sut.analyzeFood()
+        sut.food.analyzeFood()
         advanceUntilIdle()
 
         verify(foodAnalyzer, never()).analyze(any(), any())
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.INPUT)
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.INPUT)
     }
 
     @Test
     fun `a photo alone is enough, and it is gone from the state after the answer`() = runTest(mainDispatcher.scheduler) {
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
-        sut.openFood()
-        sut.addFoodPhoto(byteArrayOf(1, 2, 3))
-        assertThat(sut.foodState.value.photoCount).isEqualTo(1)
+        sut.food.openFood()
+        sut.food.addFoodPhoto(byteArrayOf(1, 2, 3))
+        assertThat(sut.food.foodState.value.photoCount).isEqualTo(1)
 
-        sut.analyzeFood()
+        sut.food.analyzeFood()
         advanceUntilIdle()
 
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.RESULT)
-        assertThat(sut.foodState.value.photoCount).isEqualTo(0)
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.RESULT)
+        assertThat(sut.food.foodState.value.photoCount).isEqualTo(0)
     }
 
     @Test
@@ -493,40 +493,40 @@ internal class WizardDialogViewModelTest {
         val top = byteArrayOf(1)
         val side = byteArrayOf(2)
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
-        sut.openFood()
+        sut.food.openFood()
 
-        sut.addFoodPhoto(top)
-        sut.addFoodPhoto(side)
-        sut.addFoodPhoto(byteArrayOf(3)) // over the limit
+        sut.food.addFoodPhoto(top)
+        sut.food.addFoodPhoto(side)
+        sut.food.addFoodPhoto(byteArrayOf(3)) // over the limit
 
-        assertThat(sut.foodState.value.photoCount).isEqualTo(FoodAnalysisChecks.MAX_PHOTOS)
-        sut.analyzeFood()
+        assertThat(sut.food.foodState.value.photoCount).isEqualTo(FoodAnalysisChecks.MAX_PHOTOS)
+        sut.food.analyzeFood()
         advanceUntilIdle()
 
         verify(foodAnalyzer).analyze(eq(""), eq(listOf(top, side)))
         // The photos are gone after the answer: a new estimate starts with none.
-        assertThat(sut.foodState.value.photoCount).isEqualTo(0)
-        sut.addMoreFood()
-        sut.updateFoodDescription("rice")
-        sut.analyzeFood()
+        assertThat(sut.food.foodState.value.photoCount).isEqualTo(0)
+        sut.food.addMoreFood()
+        sut.food.updateFoodDescription("rice")
+        sut.food.analyzeFood()
         advanceUntilIdle()
         verify(foodAnalyzer).analyze(eq("rice"), eq(emptyList()))
     }
 
     @Test
     fun `a photo can be taken away, and the others stay`() {
-        sut.openFood()
-        sut.addFoodPhoto(byteArrayOf(1))
-        sut.addFoodPhoto(byteArrayOf(2))
+        sut.food.openFood()
+        sut.food.addFoodPhoto(byteArrayOf(1))
+        sut.food.addFoodPhoto(byteArrayOf(2))
 
-        sut.removeFoodPhoto(0)
+        sut.food.removeFoodPhoto(0)
 
-        assertThat(sut.foodState.value.photoCount).isEqualTo(1)
-        sut.removeFoodPhoto(5) // no such photo
-        assertThat(sut.foodState.value.photoCount).isEqualTo(1)
-        sut.removeFoodPhoto(0)
-        assertThat(sut.foodState.value.photoCount).isEqualTo(0)
-        assertThat(sut.foodState.value.canAnalyze).isFalse()
+        assertThat(sut.food.foodState.value.photoCount).isEqualTo(1)
+        sut.food.removeFoodPhoto(5) // no such photo
+        assertThat(sut.food.foodState.value.photoCount).isEqualTo(1)
+        sut.food.removeFoodPhoto(0)
+        assertThat(sut.food.foodState.value.photoCount).isEqualTo(0)
+        assertThat(sut.food.foodState.value.canAnalyze).isFalse()
     }
 
     // --- Barcode ---
@@ -536,13 +536,13 @@ internal class WizardDialogViewModelTest {
     @Test
     fun `a scanned barcode gives the product with the amount of one serving`() = runTest(mainDispatcher.scheduler) {
         whenever(foodProductLookup.lookup("4006381333931")).thenReturn(ProductLookupResult.Found(yogurt))
-        sut.openFood()
-        sut.startBarcodeScan()
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
 
-        sut.onBarcodeScanned("4006381333931")
+        sut.food.onBarcodeScanned("4006381333931")
         advanceUntilIdle()
 
-        val food = sut.foodState.value
+        val food = sut.food.foodState.value
         assertThat(food.step).isEqualTo(FoodStep.PRODUCT)
         assertThat(food.product).isEqualTo(yogurt)
         assertThat(food.productGrams).isEqualTo(150)
@@ -554,12 +554,12 @@ internal class WizardDialogViewModelTest {
     @Test
     fun `only the first code of the camera is looked up`() = runTest(mainDispatcher.scheduler) {
         whenever(foodProductLookup.lookup(any())).thenReturn(ProductLookupResult.Found(yogurt))
-        sut.openFood()
-        sut.startBarcodeScan()
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
 
-        sut.onBarcodeScanned("4006381333931")
-        sut.onBarcodeScanned("4006381333931")
-        sut.onBarcodeScanned("5000112637922")
+        sut.food.onBarcodeScanned("4006381333931")
+        sut.food.onBarcodeScanned("4006381333931")
+        sut.food.onBarcodeScanned("5000112637922")
         advanceUntilIdle()
 
         verify(foodProductLookup).lookup("4006381333931")
@@ -568,21 +568,21 @@ internal class WizardDialogViewModelTest {
 
     @Test
     fun `a code that is not a product barcode is ignored and the camera keeps looking`() = runTest(mainDispatcher.scheduler) {
-        sut.openFood()
-        sut.startBarcodeScan()
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
 
-        sut.onBarcodeScanned("12ab")
+        sut.food.onBarcodeScanned("12ab")
         advanceUntilIdle()
 
         verify(foodProductLookup, never()).lookup(any())
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.SCAN)
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.SCAN)
     }
 
     @Test
     fun `a code is only used while the camera is open`() = runTest(mainDispatcher.scheduler) {
-        sut.openFood()
+        sut.food.openFood()
 
-        sut.onBarcodeScanned("4006381333931")
+        sut.food.onBarcodeScanned("4006381333931")
         advanceUntilIdle()
 
         verify(foodProductLookup, never()).lookup(any())
@@ -592,12 +592,12 @@ internal class WizardDialogViewModelTest {
     fun `an unknown product, a product without carbs and a lost connection are told apart`() = runTest(mainDispatcher.scheduler) {
         suspend fun scanWith(result: ProductLookupResult): FoodAnalysisFailure? {
             whenever(foodProductLookup.lookup(any())).thenReturn(result)
-            sut.openFood()
-            sut.startBarcodeScan()
-            sut.onBarcodeScanned("4006381333931")
+            sut.food.openFood()
+            sut.food.startBarcodeScan()
+            sut.food.onBarcodeScanned("4006381333931")
             advanceUntilIdle()
-            assertThat(sut.foodState.value.step).isEqualTo(FoodStep.INPUT)
-            return sut.foodState.value.failure
+            assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.INPUT)
+            return sut.food.foodState.value.failure
         }
 
         assertThat(scanWith(ProductLookupResult.NotFound)).isEqualTo(FoodAnalysisFailure.PRODUCT_NOT_FOUND)
@@ -608,56 +608,56 @@ internal class WizardDialogViewModelTest {
     @Test
     fun `the number of the barcode stays in the state, so it can be shown and corrected after a failure`() = runTest(mainDispatcher.scheduler) {
         whenever(foodProductLookup.lookup(any())).thenReturn(ProductLookupResult.NotFound)
-        sut.openFood()
-        sut.startBarcodeScan()
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
 
-        sut.onBarcodeScanned("4006381333931")
+        sut.food.onBarcodeScanned("4006381333931")
         advanceUntilIdle()
 
-        assertThat(sut.foodState.value.barcode).isEqualTo("4006381333931")
-        assertThat(sut.foodState.value.failure).isEqualTo(FoodAnalysisFailure.PRODUCT_NOT_FOUND)
+        assertThat(sut.food.foodState.value.barcode).isEqualTo("4006381333931")
+        assertThat(sut.food.foodState.value.failure).isEqualTo(FoodAnalysisFailure.PRODUCT_NOT_FOUND)
     }
 
     @Test
     fun `a typed number is cleaned to digits and looked up from the input`() = runTest(mainDispatcher.scheduler) {
         whenever(foodProductLookup.lookup("4070308129310")).thenReturn(ProductLookupResult.Found(yogurt))
-        sut.openFood()
+        sut.food.openFood()
 
-        sut.updateBarcodeText("4070 3081-29310 99999")
-        assertThat(sut.foodState.value.barcode).isEqualTo("40703081293109") // only digits, at most 14
+        sut.food.updateBarcodeText("4070 3081-29310 99999")
+        assertThat(sut.food.foodState.value.barcode).isEqualTo("40703081293109") // only digits, at most 14
 
-        sut.updateBarcodeText("4070308129310")
-        sut.lookupTypedBarcode()
+        sut.food.updateBarcodeText("4070308129310")
+        sut.food.lookupTypedBarcode()
         advanceUntilIdle()
 
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.PRODUCT)
-        assertThat(sut.foodState.value.product).isEqualTo(yogurt)
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.PRODUCT)
+        assertThat(sut.food.foodState.value.product).isEqualTo(yogurt)
     }
 
     @Test
     fun `a typed number that is too short is not looked up`() = runTest(mainDispatcher.scheduler) {
-        sut.openFood()
-        sut.updateBarcodeText("1234")
+        sut.food.openFood()
+        sut.food.updateBarcodeText("1234")
 
-        sut.lookupTypedBarcode()
+        sut.food.lookupTypedBarcode()
         advanceUntilIdle()
 
         verify(foodProductLookup, never()).lookup(any())
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.INPUT)
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.INPUT)
     }
 
     @Test
     fun `the amount makes the numbers of the proposal, and the wizard gets them only after the confirmation`() = runTest(mainDispatcher.scheduler) {
         whenever(foodProductLookup.lookup(any())).thenReturn(ProductLookupResult.Found(yogurt))
-        sut.openFood()
-        sut.startBarcodeScan()
-        sut.onBarcodeScanned("4006381333931")
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
+        sut.food.onBarcodeScanned("4006381333931")
         advanceUntilIdle()
 
-        sut.updateProductGrams(500)
-        sut.addProduct(scanNext = false)
+        sut.food.updateProductGrams(500)
+        sut.food.addProduct(scanNext = false)
 
-        val food = sut.foodState.value
+        val food = sut.food.foodState.value
         assertThat(food.step).isEqualTo(FoodStep.RESULT)
         assertThat(food.hasAi).isFalse()
         assertThat(food.carbs).isEqualTo(20)
@@ -665,11 +665,11 @@ internal class WizardDialogViewModelTest {
         assertThat(sut.uiState.value.foodECarbs).isNull()
 
         // One more food goes to the input and keeps the meal. The way back shows the meal again.
-        sut.addMoreFood()
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.INPUT)
-        assertThat(sut.foodState.value.items).hasSize(1)
-        sut.showMeal()
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.RESULT)
+        sut.food.addMoreFood()
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.INPUT)
+        assertThat(sut.food.foodState.value.items).hasSize(1)
+        sut.food.showMeal()
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.RESULT)
     }
 
     private val bread = FoodProduct(name = "Bread", carbsPer100g = 49.0, fatPer100g = 3.0, proteinPer100g = 9.0, packageGrams = null, servingGrams = null)
@@ -677,22 +677,22 @@ internal class WizardDialogViewModelTest {
     /** Scans [code] and puts [grams] of the product into the meal. */
     private suspend fun TestScope.scanAndAdd(code: String, product: FoodProduct, grams: Int, scanNext: Boolean) {
         whenever(foodProductLookup.lookup(code)).thenReturn(ProductLookupResult.Found(product))
-        sut.onBarcodeScanned(code)
+        sut.food.onBarcodeScanned(code)
         advanceUntilIdle()
-        sut.updateProductGrams(grams)
-        sut.addProduct(scanNext)
+        sut.food.updateProductGrams(grams)
+        sut.food.addProduct(scanNext)
     }
 
     @Test
     fun `several scanned products make one meal with summed numbers and a joined note`() = runTest(mainDispatcher.scheduler) {
-        sut.openFood()
-        sut.startBarcodeScan()
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
 
         scanAndAdd("4006381333931", yogurt, 100, scanNext = true)
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.SCAN) // the camera is open for the next one
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.SCAN) // the camera is open for the next one
         scanAndAdd("5000112637922", bread, 50, scanNext = false)
 
-        val food = sut.foodState.value
+        val food = sut.food.foodState.value
         assertThat(food.step).isEqualTo(FoodStep.RESULT)
         assertThat(food.items.map { it.name }).containsExactly("Yogurt natural", "Bread").inOrder()
         // Yogurt 100 g: 4 / 4 / 4. Bread 50 g: 25 / 2 / 5 (rounded). Together less than 20 g fat and protein: no extended carbs.
@@ -707,16 +707,16 @@ internal class WizardDialogViewModelTest {
     @Test
     fun `an estimate of the model can be added to scanned products, and the meal then counts as an estimate`() = runTest(mainDispatcher.scheduler) {
         whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
-        sut.openFood()
-        sut.startBarcodeScan()
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
         scanAndAdd("4006381333931", yogurt, 100, scanNext = false)
 
-        sut.addMoreFood()
-        sut.updateFoodDescription("pasta")
-        sut.analyzeFood()
+        sut.food.addMoreFood()
+        sut.food.updateFoodDescription("pasta")
+        sut.food.analyzeFood()
         advanceUntilIdle()
 
-        val food = sut.foodState.value
+        val food = sut.food.foodState.value
         assertThat(food.step).isEqualTo(FoodStep.RESULT)
         assertThat(food.items).hasSize(2)
         assertThat(food.hasAi).isTrue()
@@ -735,23 +735,23 @@ internal class WizardDialogViewModelTest {
 
     @Test
     fun `a food can be taken out of the meal, and the last one leaves an empty meal`() = runTest(mainDispatcher.scheduler) {
-        sut.openFood()
-        sut.startBarcodeScan()
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
         scanAndAdd("4006381333931", yogurt, 100, scanNext = true)
         scanAndAdd("5000112637922", bread, 50, scanNext = false)
 
-        sut.removeFoodItem(0) // a wrong scan
+        sut.food.removeFoodItem(0) // a wrong scan
 
-        var food = sut.foodState.value
+        var food = sut.food.foodState.value
         assertThat(food.items.map { it.name }).containsExactly("Bread")
         assertThat(food.carbs).isEqualTo(25)
         assertThat(food.fat).isEqualTo(2)
         assertThat(food.protein).isEqualTo(5)
         assertThat(food.step).isEqualTo(FoodStep.RESULT)
 
-        sut.removeFoodItem(0)
+        sut.food.removeFoodItem(0)
 
-        food = sut.foodState.value
+        food = sut.food.foodState.value
         assertThat(food.items).isEmpty()
         assertThat(food.carbs).isEqualTo(0)
         assertThat(food.hasAi).isFalse()
@@ -760,57 +760,57 @@ internal class WizardDialogViewModelTest {
 
     @Test
     fun `an item that does not exist cannot be removed`() = runTest(mainDispatcher.scheduler) {
-        sut.openFood()
-        sut.startBarcodeScan()
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
         scanAndAdd("4006381333931", yogurt, 100, scanNext = false)
-        val before = sut.foodState.value
+        val before = sut.food.foodState.value
 
-        sut.removeFoodItem(7)
+        sut.food.removeFoodItem(7)
 
-        assertThat(sut.foodState.value).isEqualTo(before)
+        assertThat(sut.food.foodState.value).isEqualTo(before)
     }
 
     @Test
     fun `a cancelled product goes back to the meal, or to the input when there is no meal`() = runTest(mainDispatcher.scheduler) {
         whenever(foodProductLookup.lookup(any())).thenReturn(ProductLookupResult.Found(yogurt))
-        sut.openFood()
-        sut.startBarcodeScan()
-        sut.onBarcodeScanned("4006381333931")
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
+        sut.food.onBarcodeScanned("4006381333931")
         advanceUntilIdle()
 
-        sut.cancelProduct()
+        sut.food.cancelProduct()
 
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.INPUT)
-        assertThat(sut.foodState.value.product).isNull()
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.INPUT)
+        assertThat(sut.food.foodState.value.product).isNull()
 
-        sut.startBarcodeScan()
+        sut.food.startBarcodeScan()
         scanAndAdd("4006381333931", yogurt, 100, scanNext = true)
-        sut.onBarcodeScanned("4006381333931")
+        sut.food.onBarcodeScanned("4006381333931")
         advanceUntilIdle()
-        sut.cancelProduct()
+        sut.food.cancelProduct()
 
-        assertThat(sut.foodState.value.step).isEqualTo(FoodStep.RESULT)
-        assertThat(sut.foodState.value.items).hasSize(1)
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.RESULT)
+        assertThat(sut.food.foodState.value.items).hasSize(1)
     }
 
     @Test
     fun `the amount of a product is never below one gram or above the limit`() {
-        sut.updateProductGrams(0)
-        assertThat(sut.foodState.value.productGrams).isEqualTo(1)
+        sut.food.updateProductGrams(0)
+        assertThat(sut.food.foodState.value.productGrams).isEqualTo(1)
 
-        sut.updateProductGrams(1_000_000)
-        assertThat(sut.foodState.value.productGrams).isEqualTo(FoodProduct.MAX_GRAMS)
+        sut.food.updateProductGrams(1_000_000)
+        assertThat(sut.food.foodState.value.productGrams).isEqualTo(FoodProduct.MAX_GRAMS)
     }
 
     @Test
     fun `closing the dialog drops everything`() {
-        sut.openFood()
-        sut.updateFoodDescription("pasta")
-        sut.addFoodPhoto(byteArrayOf(1))
+        sut.food.openFood()
+        sut.food.updateFoodDescription("pasta")
+        sut.food.addFoodPhoto(byteArrayOf(1))
 
-        sut.closeFood()
+        sut.food.closeFood()
 
-        assertThat(sut.foodState.value).isEqualTo(WizardFoodState())
+        assertThat(sut.food.foodState.value).isEqualTo(WizardFoodState())
     }
 
     /**

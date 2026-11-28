@@ -17,6 +17,8 @@ import app.aaps.core.interfaces.clientcontrol.isNotDeliveryError
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.food.FoodAnalyzer
+import app.aaps.core.interfaces.food.FoodProductLookup
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.profile.ProfileUtil
@@ -33,6 +35,11 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.ui.clientcontrol.failText
+import app.aaps.core.ui.compose.barcodeScannerAvailable
+import app.aaps.ui.compose.wizardDialog.FoodECarbs
+import app.aaps.ui.compose.wizardDialog.FoodSession
+import app.aaps.ui.compose.wizardDialog.FoodStep
+import app.aaps.ui.compose.wizardDialog.mergeNotes
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -73,11 +80,16 @@ class CarbsDialogViewModel(
     // Unqualified: the graph binds the one application scope with and without @ApplicationScope
     // (AppCoroutineBindings), so this is the same instance.
     private val appScope: CoroutineScope,
-    private val nsClient: NsClient
+    private val nsClient: NsClient,
+    private val foodAnalyzer: FoodAnalyzer,
+    foodProductLookup: FoodProductLookup
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CarbsDialogUiState())
     val uiState: StateFlow<CarbsDialogUiState> = _uiState.asStateFlow()
+
+    /** The food sheet. Its numbers only go into the dialog with [applyFood]. */
+    val food = FoodSession(viewModelScope, foodAnalyzer, foodProductLookup) { uiState.value.maxCarbs }
 
     sealed class SideEffect {
         data class ShowDeliveryError(val comment: String) : SideEffect()
@@ -140,7 +152,10 @@ class CarbsDialogViewModel(
                 activityTtTarget = profileUtil.fromMgdlToUnits(preferences.ttTargetMgdl(TT.Reason.ACTIVITY), units),
                 activityTtDuration = preferences.ttDurationMinutes(TT.Reason.ACTIVITY),
                 maxCarbsDurationHours = HardLimits.MAX_CARBS_DURATION_HOURS,
-                simpleMode = preferences.get(BooleanKey.GeneralSimpleMode)
+                simpleMode = preferences.get(BooleanKey.GeneralSimpleMode),
+                foodAvailable = foodAnalyzer.isAvailable() || barcodeScannerAvailable,
+                foodAiAvailable = foodAnalyzer.isAvailable(),
+                foodBarcodeAvailable = barcodeScannerAvailable
             )
         }
     }
@@ -207,6 +222,8 @@ class CarbsDialogViewModel(
             _uiState.update { it.copy(carbs = clamped, timeOffsetMinutes = 0, eventTime = it.eventTimeOriginal) }
         else
             _uiState.update { it.copy(carbs = clamped) }
+        // A removal of carbs does not go together with the extended carbs of a meal.
+        if (clamped < 0) removeFoodECarbs()
     }
 
     fun addCarbs(increment: Int) {
@@ -301,6 +318,32 @@ class CarbsDialogViewModel(
         }
     }
 
+    // --- Food estimate (the AI dialog) ---
+
+    /**
+     * The person confirmed the numbers of the [food] sheet: they go into the dialog. The carbs are eaten now, the eCarbs
+     * are stored with them, and the note is added to the note field. Nothing is stored here: the dialog asks for the usual
+     * confirmation. The eCarbs are limited here, because the batch only limits the carbs.
+     */
+    fun applyFood() {
+        val proposal = food.foodState.value
+        if (proposal.step != FoodStep.RESULT) return
+        _uiState.update { state ->
+            val eCarbs = proposal.eCarbs.coerceIn(0, state.maxCarbs)
+            state.copy(
+                carbs = proposal.carbs.coerceIn(0, state.maxCarbs),
+                durationHours = 0,
+                foodECarbs = if (eCarbs > 0) FoodECarbs(eCarbs, proposal.eCarbsDelayMinutes, proposal.eCarbsDurationHours.coerceAtLeast(1)) else null,
+                notes = mergeNotes(state.notes, proposal.note.trim())
+            )
+        }
+        food.closeFood()
+    }
+
+    fun removeFoodECarbs() {
+        _uiState.update { it.copy(foodECarbs = null) }
+    }
+
     @Volatile private var confirmedState: CarbsDialogUiState? = null
 
     /**
@@ -386,13 +429,26 @@ class CarbsDialogViewModel(
                 val mgdl = profileUtil.convertToMgdl(ttTarget, state.units)
                 add(BatchAction.TempTarget(reason = reason.text, lowMgdl = mgdl, highMgdl = mgdl, durationMinutes = ttDuration, startOffsetMinutes = 0))
             }
+            // The delay of the eCarbs counts from the time of the carbs, as in the bolus wizard.
+            val eCarbs = state.foodECarbs?.takeIf { state.carbs >= 0 }
+            val eCarbsDelay = eCarbs?.let { it.delayMinutes + state.timeOffsetMinutes } ?: 0
             if (state.carbs != 0)
                 add(
                     BatchAction.Bolus(
                         insulin = 0.0, carbs = state.carbs, carbsTimeOffsetMinutes = state.timeOffsetMinutes,
                         carbsDurationHours = state.durationHours, recordOnly = false, notes = state.notes, timestamp = state.eventTime, iCfg = null,
+                        eCarbsGrams = eCarbs?.grams ?: 0, eCarbsDelayMinutes = eCarbsDelay, eCarbsDurationHours = eCarbs?.durationHours ?: 0,
                         // The master starts the "time to eat" timer: it is the phone near the person who eats.
                         alarm = state.alarmChecked && state.carbs > 0 && state.timeOffsetMinutes > 0
+                    )
+                )
+            // A meal of fat and protein only. The master takes a batch without carbs for an empty one, so the eCarbs go
+            // as carbs with a delay and a duration. That stores the same entry.
+            else if (eCarbs != null)
+                add(
+                    BatchAction.Bolus(
+                        insulin = 0.0, carbs = eCarbs.grams, carbsTimeOffsetMinutes = eCarbsDelay,
+                        carbsDurationHours = eCarbs.durationHours, recordOnly = false, notes = state.notes, timestamp = state.eventTime, iCfg = null
                     )
                 )
         }

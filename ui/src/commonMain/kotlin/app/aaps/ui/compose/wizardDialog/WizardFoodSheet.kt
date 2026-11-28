@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -29,12 +30,16 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.food.FoodAnalysisChecks
 import app.aaps.core.interfaces.food.FoodAnalysisFailure
@@ -49,6 +54,7 @@ import app.aaps.core.ui.compose.FoodPhotoLauncher
 import app.aaps.core.ui.compose.NumberInputRow
 import app.aaps.core.ui.compose.icons.IcBarcode
 import app.aaps.core.ui.compose.navigation.color
+import app.aaps.core.ui.compose.rememberFoodPhotoLauncher
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
 
@@ -81,8 +87,77 @@ internal class WizardFoodActions(
 )
 
 /**
+ * The food sheet of a dialog, shown while [session] has a step. It is always part of the dialog, also when the sheet is
+ * closed, so the photo of the camera app has a place to come back to.
+ *
+ * @param onUse the person confirmed the numbers
+ */
+@Composable
+internal fun FoodSheetHost(
+    session: FoodSession,
+    maxCarbs: Int,
+    aiAvailable: Boolean,
+    barcodeAvailable: Boolean,
+    onUse: () -> Unit
+) {
+    val state by session.foodState.collectAsStateWithLifecycle()
+    val photo = rememberFoodPhotoLauncher(session::addFoodPhoto)
+    if (state.step == FoodStep.HIDDEN) return
+    val actions = remember(session, onUse) {
+        WizardFoodActions(
+            onDescriptionChange = session::updateFoodDescription,
+            onRemovePhoto = session::removeFoodPhoto,
+            onEstimate = session::analyzeFood,
+            onScan = session::startBarcodeScan,
+            onScanCancel = session::cancelBarcodeScan,
+            onBarcode = session::onBarcodeScanned,
+            onBarcodeTextChange = session::updateBarcodeText,
+            onBarcodeLookup = session::lookupTypedBarcode,
+            onItemGramsChange = session::updateFoodItemGrams,
+            onProductGramsChange = session::updateProductGrams,
+            onProductAdd = session::addProduct,
+            onProductCancel = session::cancelProduct,
+            onItemRemove = session::removeFoodItem,
+            onAddMore = session::addMoreFood,
+            onShowMeal = session::showMeal,
+            onCarbsChange = session::updateFoodCarbs,
+            onECarbsChange = session::updateFoodECarbs,
+            onDelayChange = session::updateFoodECarbsDelay,
+            onDurationChange = session::updateFoodECarbsDuration,
+            onNoteChange = session::updateFoodNote,
+            onUse = onUse,
+            onDismiss = session::closeFood
+        )
+    }
+    WizardFoodSheet(
+        state = state,
+        maxCarbs = maxCarbs,
+        photo = photo,
+        aiAvailable = aiAvailable,
+        barcodeAvailable = barcodeAvailable,
+        actions = actions
+    )
+}
+
+/** The button that opens the food sheet. */
+@Composable
+internal fun FoodButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        // Black text: white is hard to read on the carbs orange
+        colors = ButtonDefaults.buttonColors(containerColor = ElementType.CARBS.color(), contentColor = Color.Black),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+    ) {
+        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(stringResource(UiStrings.wizard_food_button), modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/**
  * The dialog that estimates a meal. The person describes the meal, adds a photo or scans the barcode of a product, then checks
- * and changes the proposal. Nothing goes into the wizard until the person taps the button of the last step.
+ * and changes the proposal. Nothing goes into the dialog behind it until the person taps the button of the last step.
  *
  * @param photo how to take or pick a photo, or null where that is not possible
  * @param aiAvailable the AI can estimate a meal (an API key is saved)

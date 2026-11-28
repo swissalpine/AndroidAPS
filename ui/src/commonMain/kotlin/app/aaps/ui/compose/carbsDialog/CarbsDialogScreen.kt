@@ -3,6 +3,7 @@ package app.aaps.ui.compose.carbsDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
@@ -61,6 +64,7 @@ import app.aaps.core.ui.compose.clearFocusOnTap
 import app.aaps.core.ui.compose.consumeOverscroll
 import app.aaps.core.ui.compose.dialogs.ElementConfirmationDialog
 import app.aaps.core.ui.compose.metroViewModel
+import app.aaps.core.ui.compose.navigation.color
 import app.aaps.core.ui.compose.navigation.label
 import app.aaps.core.ui.compose.preference.PreferenceSheetContent
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
@@ -74,6 +78,8 @@ import app.aaps.ui.compose.components.DialogStatusBar
 import app.aaps.ui.compose.overview.chips.CobUiState
 import app.aaps.ui.compose.overview.chips.IobUiState
 import app.aaps.ui.compose.overview.graphs.BgInfoUiState
+import app.aaps.ui.compose.wizardDialog.FoodButton
+import app.aaps.ui.compose.wizardDialog.FoodSheetHost
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -160,6 +166,15 @@ fun CarbsDialogScreen(
         )
     }
 
+    // Food estimate. The numbers only go into the dialog when the person confirms them in the sheet.
+    FoodSheetHost(
+        session = viewModel.food,
+        maxCarbs = uiState.maxCarbs,
+        aiAvailable = uiState.foodAiAvailable,
+        barcodeAvailable = uiState.foodBarcodeAvailable,
+        onUse = viewModel::applyFood
+    )
+
     // Carbs button settings bottom sheet
     if (showButtonSettings) {
         CarbsButtonSettingsSheet(
@@ -194,7 +209,9 @@ fun CarbsDialogScreen(
             { showButtonSettings = true }
         },
         onNavigateBack = onNavigateBack,
-        onConfirmClick = { viewModel.prepareAndConfirm() }
+        onConfirmClick = { viewModel.prepareAndConfirm() },
+        onFoodClick = viewModel.food::openFood,
+        onRemoveFoodECarbs = viewModel::removeFoodECarbs
     )
 }
 
@@ -223,7 +240,9 @@ internal fun CarbsDialogContent(
     onTimeClick: () -> Unit,
     onSettingsClick: (() -> Unit)?,
     onNavigateBack: () -> Unit,
-    onConfirmClick: () -> Unit
+    onConfirmClick: () -> Unit,
+    onFoodClick: () -> Unit = {},
+    onRemoveFoodECarbs: () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -253,7 +272,7 @@ internal fun CarbsDialogContent(
             )
         },
         bottomBar = {
-            val hasAction = uiState.carbs != 0 || uiState.hypoTtChecked || uiState.eatingSoonTtChecked || uiState.activityTtChecked
+            val hasAction = uiState.carbs != 0 || uiState.foodECarbs != null || uiState.hypoTtChecked || uiState.eatingSoonTtChecked || uiState.activityTtChecked
             // The button shows only a value, so a screen reader would say just "20 g" and never what
             // pressing it does. Name it, but with the verb ONLY - a contentDescription on a merging
             // node is added beside the children rather than replacing them, so repeating the amount
@@ -351,6 +370,25 @@ internal fun CarbsDialogContent(
                             increment3 = uiState.carbsButtonIncrement3,
                             onAddCarbs = onAddCarbs
                         )
+                        // Estimate the meal with AI or scan a product.
+                        if (uiState.foodAvailable) FoodButton(onClick = onFoodClick)
+                        // The extended carbs of the estimate, so the person sees them before the confirmation.
+                        uiState.foodECarbs?.let { eCarbs ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = stringResource(
+                                        InterfacesStrings.wizard_ecarbs,
+                                        eCarbs.grams, eCarbs.durationHours, eCarbs.delayMinutes + uiState.timeOffsetMinutes
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = ElementType.CARBS.color(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = onRemoveFoodECarbs) {
+                                    Text(stringResource(UiStrings.wizard_food_remove_item))
+                                }
+                            }
+                        }
                     }
 
                     // Duration. Folded: only extended carbs use it, and an open field right under

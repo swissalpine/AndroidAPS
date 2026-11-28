@@ -17,6 +17,8 @@ import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.Constraint
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.food.FoodAnalyzer
+import app.aaps.core.interfaces.food.FoodProductLookup
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.profile.ProfileUtil
@@ -69,6 +71,8 @@ internal class CarbsDialogViewModelTest {
     @Mock private lateinit var dateUtil: DateUtil
     @Mock private lateinit var rxBus: RxBus
     @Mock private lateinit var nsClient: NsClient
+    @Mock private lateinit var foodAnalyzer: FoodAnalyzer
+    @Mock private lateinit var foodProductLookup: FoodProductLookup
 
     private val main = StandardTestDispatcher()
     private val role = MutableStateFlow(ClientRole.Admin)
@@ -87,7 +91,7 @@ internal class CarbsDialogViewModelTest {
     private fun create() = CarbsDialogViewModel(
         constraintChecker, profileUtil, iobCobCalculator, glucoseStatusProvider, automation,
         batchExecutor, persistenceLayer, preferences, config, rh, dateUtil, rxBus,
-        CoroutineScope(UnconfinedTestDispatcher()), nsClient
+        CoroutineScope(UnconfinedTestDispatcher()), nsClient, foodAnalyzer, foodProductLookup
     )
 
     /**

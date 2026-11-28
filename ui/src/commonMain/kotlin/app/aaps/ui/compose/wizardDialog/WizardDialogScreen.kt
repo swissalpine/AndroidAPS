@@ -26,7 +26,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -104,7 +102,6 @@ import app.aaps.core.ui.compose.ExpandableNumberInputRow
 import app.aaps.core.ui.compose.ExpandableRowHeader
 import app.aaps.core.ui.compose.NumberInputRow
 import app.aaps.core.ui.compose.QuickAddButtons
-import app.aaps.core.ui.compose.rememberFoodPhotoLauncher
 import app.aaps.core.ui.compose.TimeOffsetRow
 import app.aaps.core.ui.compose.bottomBarSafeArea
 import app.aaps.core.ui.compose.clearFocusOnTap
@@ -135,8 +132,6 @@ fun WizardDialogScreen(
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val foodState by viewModel.foodState.collectAsStateWithLifecycle()
-    val foodPhoto = rememberFoodPhotoLauncher(viewModel::addFoodPhoto)
 
     // Observe side effects
     LaunchedEffect(Unit) {
@@ -165,42 +160,13 @@ fun WizardDialogScreen(
     }
 
     // Food estimate. The numbers only go into the wizard when the person confirms them in the sheet.
-    if (foodState.step != FoodStep.HIDDEN) {
-        val foodActions = remember(viewModel) {
-            WizardFoodActions(
-                onDescriptionChange = viewModel::updateFoodDescription,
-                onRemovePhoto = viewModel::removeFoodPhoto,
-                onEstimate = viewModel::analyzeFood,
-                onScan = viewModel::startBarcodeScan,
-                onScanCancel = viewModel::cancelBarcodeScan,
-                onBarcode = viewModel::onBarcodeScanned,
-                onBarcodeTextChange = viewModel::updateBarcodeText,
-                onBarcodeLookup = viewModel::lookupTypedBarcode,
-                onItemGramsChange = viewModel::updateFoodItemGrams,
-                onProductGramsChange = viewModel::updateProductGrams,
-                onProductAdd = viewModel::addProduct,
-                onProductCancel = viewModel::cancelProduct,
-                onItemRemove = viewModel::removeFoodItem,
-                onAddMore = viewModel::addMoreFood,
-                onShowMeal = viewModel::showMeal,
-                onCarbsChange = viewModel::updateFoodCarbs,
-                onECarbsChange = viewModel::updateFoodECarbs,
-                onDelayChange = viewModel::updateFoodECarbsDelay,
-                onDurationChange = viewModel::updateFoodECarbsDuration,
-                onNoteChange = viewModel::updateFoodNote,
-                onUse = viewModel::applyFood,
-                onDismiss = viewModel::closeFood
-            )
-        }
-        WizardFoodSheet(
-            state = foodState,
-            maxCarbs = uiState.maxCarbs,
-            photo = foodPhoto,
-            aiAvailable = uiState.foodAiAvailable,
-            barcodeAvailable = uiState.foodBarcodeAvailable,
-            actions = foodActions
-        )
-    }
+    FoodSheetHost(
+        session = viewModel.food,
+        maxCarbs = uiState.maxCarbs,
+        aiAvailable = uiState.foodAiAvailable,
+        barcodeAvailable = uiState.foodBarcodeAvailable,
+        onUse = viewModel::applyFood
+    )
 
     // --- Confirmation flow ---
     if (showConfirmation) {
@@ -264,7 +230,7 @@ fun WizardDialogScreen(
         onNavigateBack = onNavigateBack,
         onConfirmClick = { showConfirmation = true },
         onSettingsClick = { showSettings = true },
-        onFoodClick = viewModel::openFood
+        onFoodClick = viewModel.food::openFood
     )
 }
 
@@ -736,19 +702,7 @@ internal fun WizardDialogContent(
                         )
 
                         // Estimate the meal with AI. Only with an API key.
-                        if (uiState.foodAvailable) {
-                            Button(
-                                onClick = onFoodClick,
-                                // Black text: white is hard to read on the carbs orange
-                                colors = ButtonDefaults.buttonColors(containerColor = ElementType.CARBS.color(), contentColor = Color.Black),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp)
-                            ) {
-                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(stringResource(UiStrings.wizard_food_button), modifier = Modifier.padding(start = 8.dp))
-                            }
-                        }
+                        if (uiState.foodAvailable) FoodButton(onClick = onFoodClick)
 
                         // Carbs type selector
                         Row(
