@@ -41,12 +41,14 @@ import app.aaps.core.interfaces.food.FoodAnalysisFailure
 import app.aaps.core.interfaces.food.FoodConfidence
 import app.aaps.core.interfaces.food.FoodProduct
 import app.aaps.core.interfaces.food.isProductBarcode
+import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.BarcodeScanner
 import app.aaps.core.ui.compose.FoodPhotoLauncher
 import app.aaps.core.ui.compose.NumberInputRow
 import app.aaps.core.ui.compose.icons.IcBarcode
+import app.aaps.core.ui.compose.navigation.color
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
 
@@ -99,7 +101,8 @@ internal fun WizardFoodSheet(
     ModalBottomSheet(
         onDismissRequest = actions.onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface
+        // Lighter than the wizard behind it, so the two can be told apart, also with the dark theme.
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
             modifier = Modifier
@@ -108,10 +111,14 @@ internal fun WizardFoodSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = stringResource(UiStrings.wizard_food_title),
-                style = MaterialTheme.typography.titleLarge
-            )
+            // The icon and its colour are those of the button that opens this sheet.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = ElementType.CARBS.color())
+                Text(
+                    text = stringResource(UiStrings.wizard_food_title),
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
             when (state.step) {
                 FoodStep.INPUT   -> FoodInput(state, photo, aiAvailable, barcodeAvailable, actions)
                 FoodStep.SCAN    -> FoodScan(actions)
