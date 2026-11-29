@@ -182,8 +182,8 @@
     <string name="advisor_chat_about" comment="%1$s=title of a finding of the report">Please explain this hint: %1$s</string>
     <string name="advisor_history_title">Earlier analyses</string>
     <string name="advisor_history_entry" comment="%1$s=date and time, %2$d=number of days that were looked at, %3$d=number of findings">%1$s (days: %2$d, findings: %3$d)</string>
-    <string name="advisor_history_delete">Delete earlier analyses</string>
-    <string name="advisor_history_delete_question">Delete all earlier analyses from this phone? The next analysis will not know about them.</string>
+    <string name="advisor_history_delete">Delete all analyses</string>
+    <string name="advisor_history_delete_question">Delete all analyses from this phone, also the newest one? The next analysis will not know about them.</string>
     <string name="advisor_history_delete_confirm">Delete</string>
     <string name="advisor_delete_one">Delete this analysis</string>
     <string name="advisor_delete_one_question">Delete this analysis and its chat from this phone? The next analysis will not know about it.</string>
