@@ -80,7 +80,8 @@ class AiAdvisorPlugin(
             BooleanKey.AdvisorConsent,
             BooleanKey.AdvisorSendNotes,
             StringKey.AdvisorApiKey,
-            IntKey.AdvisorDays
+            IntKey.AdvisorDays,
+            StringKey.AdvisorLanguage
         ),
         icon = pluginDescription.icon
     )

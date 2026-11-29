@@ -15,7 +15,6 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.util.Locale
 import kotlin.math.max
 
 /**
@@ -42,7 +41,7 @@ class FoodAnalyzerImpl(
         // Only as many photos as the limit allows, whatever the caller gave.
         val small = withContext(Dispatchers.Default) { photos.take(FoodAnalysisChecks.MAX_PHOTOS).map { shrink(it) } }
         if (small.any { it == null }) return FoodAnalysisResult.Failure(FoodAnalysisFailure.BAD_RESPONSE)
-        val language = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH)
+        val language = AdvisorLanguage.name(preferences.get(StringKey.AdvisorLanguage))
         return client.food(FoodPrompt.requestBody(description, small.filterNotNull(), language), key)
     }
 

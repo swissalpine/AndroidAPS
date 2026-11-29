@@ -419,6 +419,8 @@
     <string name="advisor_api_key_summary">Your own key from the Anthropic Console. It is kept on this phone. Every analysis costs a small amount on your Anthropic account.</string>
     <string name="pref_advisor_days_title">Days to analyse</string>
     <string name="advisor_days_summary">Default: 14</string>
+    <string name="pref_advisor_language_title">Language of AI answers</string>
+    <string name="advisor_language_same_as_aaps">Same as AAPS</string>
 
     <!-- SMB threshold -->
     <string name="pref_smb_threshold_title">SMB Threshold</string>

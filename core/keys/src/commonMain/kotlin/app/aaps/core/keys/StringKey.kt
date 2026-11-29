@@ -10,6 +10,36 @@ import app.aaps.core.keys.interfaces.SyncDirection
 import app.aaps.core.keys.interfaces.SyncSpec
 import app.aaps.core.keys.interfaces.TextRef
 
+// English first, then the Latin script in alphabetical order, then the other scripts
+private val LANGUAGE_NAMES = mapOf(
+    "en" to "English",
+    "af" to "Afrikaans",
+    "cs" to "Čeština",
+    "dk" to "Dansk",
+    "de" to "Deutsch",
+    "es" to "Español",
+    "fr" to "Français",
+    "ga" to "Gaeilge",
+    "it" to "Italiano",
+    "lt" to "Lietuvių",
+    "nl" to "Nederlands",
+    "nb" to "Norsk bokmål",
+    "pl" to "Polski",
+    "pt" to "Português",
+    "pt_BR" to "Português (Brasil)",
+    "ro" to "Română",
+    "sk" to "Slovenčina",
+    "sv" to "Svenska",
+    "tr" to "Türkçe",
+    "el" to "Ελληνικά",
+    "bg" to "Български",
+    "ru" to "Русский",
+    "he" to "עברית",
+    "ko" to "한국어",
+    "zh_TW" to "繁體中文",
+    "zh_CN" to "简体中文"
+)
+
 enum class StringKey(
     override val key: String,
     override val defaultValue: String,
@@ -53,35 +83,7 @@ enum class StringKey(
         title = TextRef.Literal("Language"),
         preferenceType = PreferenceType.LIST,
         entriesRefs = mapOf("default" to KeysStrings.lang_default),
-        // English first, then the Latin script in alphabetical order, then the other scripts
-        entriesLiterals = mapOf(
-            "en" to "English",
-            "af" to "Afrikaans",
-            "cs" to "Čeština",
-            "dk" to "Dansk",
-            "de" to "Deutsch",
-            "es" to "Español",
-            "fr" to "Français",
-            "ga" to "Gaeilge",
-            "it" to "Italiano",
-            "lt" to "Lietuvių",
-            "nl" to "Nederlands",
-            "nb" to "Norsk bokmål",
-            "pl" to "Polski",
-            "pt" to "Português",
-            "pt_BR" to "Português (Brasil)",
-            "ro" to "Română",
-            "sk" to "Slovenčina",
-            "sv" to "Svenska",
-            "tr" to "Türkçe",
-            "el" to "Ελληνικά",
-            "bg" to "Български",
-            "ru" to "Русский",
-            "he" to "עברית",
-            "ko" to "한국어",
-            "zh_TW" to "繁體中文",
-            "zh_CN" to "简体中文"
-        ),
+        entriesLiterals = LANGUAGE_NAMES,
         defaultedBySM = true,
         // Android 12 has no app languages: AAPS follows the phone there
         visibility = ElementVisibility { it.supportsAppLanguage }
@@ -237,6 +239,15 @@ enum class StringKey(
         summary = KeysStrings.advisor_api_key_summary,
         isPassword = true,
         validator = StringValidator.minLength(20)
+    ),
+    // AI advisor and food wizard: the language of the texts the AI writes. "default" is the language of AAPS.
+    AdvisorLanguage(
+        key = "advisor_language",
+        defaultValue = "default",
+        title = KeysStrings.pref_advisor_language_title,
+        preferenceType = PreferenceType.LIST,
+        entriesRefs = mapOf("default" to KeysStrings.advisor_language_same_as_aaps),
+        entriesLiterals = LANGUAGE_NAMES
     ),
 
     ;

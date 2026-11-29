@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val MS_HOUR = 3_600_000L
@@ -71,7 +70,7 @@ class AdvisorRunner(
     private val preferences: Preferences,
     private val dateUtil: DateUtil,
     private val aapsLogger: AAPSLogger,
-    private val language: () -> String = { Locale.getDefault().getDisplayLanguage(Locale.ENGLISH) },
+    private val language: () -> String = { AdvisorLanguage.name(preferences.get(StringKey.AdvisorLanguage)) },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val updateSource: suspend (since: Long, now: Long) -> AdvisorUpdate? = { _, _ -> null }
 ) {
