@@ -7,6 +7,8 @@ import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TB
+import app.aaps.core.data.model.TE
+import app.aaps.core.data.model.TT
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.data.Block
@@ -66,17 +68,72 @@ class AdvisorRunningModeAndRecentTest {
         profiles: List<EPS> = emptyList(),
         runningModes: List<RM> = emptyList(),
         loopRuns: List<LoopRunSample> = emptyList(),
-        recentHours: Int = 24
+        recentHours: Int = 24,
+        therapyEvents: List<TE> = emptyList(),
+        tempTargets: List<TT> = emptyList()
     ) = AdvisorInput(
         now = now, nowUtcOffset = 0L, days = days,
         glucose = glucose, boluses = boluses, carbs = emptyList(), tempBasals = tempBasals,
-        therapyEvents = emptyList(), tempTargets = emptyList(),
+        therapyEvents = therapyEvents, tempTargets = tempTargets,
         effectiveProfileSwitches = profiles, steps = emptyList(), heartRates = emptyList(),
         loopRatios = emptyList(), ketoProtectionPercent = null, loopRuns = loopRuns, runningModes = runningModes,
         recentHours = recentHours
     )
 
     private fun build(input: AdvisorInput) = AdvisorSummaryBuilder(input).build()
+
+    // ---- Sport ----
+
+    private fun exercise(time: Long, minutes: Long) =
+        TE(timestamp = time, duration = minutes * minute, type = TE.Type.EXERCISE, glucoseUnit = GlucoseUnit.MGDL, utcOffset = 0L)
+
+    private fun activityTarget(time: Long, minutes: Long) =
+        TT(timestamp = time, reason = TT.Reason.ACTIVITY, highTarget = 140.0, lowTarget = 140.0, duration = minutes * minute, utcOffset = 0L)
+
+    @Test
+    fun `sport of today is listed and marked in the half hours`() {
+        val now = at(20, 12)
+        val input = input(
+            now,
+            therapyEvents = listOf(exercise(at(20, 9, 40), 45)),
+            tempTargets = listOf(activityTarget(at(20, 7), 60))
+        )
+        val summary = build(input)
+
+        assertEquals(
+            listOf(
+                SportEntry(0, "07:00", 60, SportEntry.ACTIVITY_TEMP_TARGET),
+                SportEntry(0, "09:30", 45, SportEntry.EXERCISE)
+            ),
+            summary.sportEntries
+        )
+        // The exercise from 09:40 to 10:25 touches the half hours from 09:30, 10:00.
+        assertEquals(listOf("09:30", "10:00"), summary.recent.filter { it.exercise }.map { it.at.takeLast(5) })
+        assertEquals(listOf("07:00", "07:30"), summary.recent.filter { it.activityTempTarget }.map { it.at.takeLast(5) })
+
+        val json = AdvisorSummaryJson.encode(summary)
+        assertTrue(json.contains("\"sportEntries\""))
+        assertTrue(json.contains("\"exercise\":true"))
+        assertTrue(json.contains("\"activityTempTarget\":true"))
+    }
+
+    @Test
+    fun `an exercise without a duration marks the half hour where it starts`() {
+        val summary = build(input(at(20, 12), therapyEvents = listOf(exercise(at(20, 9), 0))))
+
+        assertEquals(listOf("09:00"), summary.recent.filter { it.exercise }.map { it.at.takeLast(5) })
+    }
+
+    @Test
+    fun `the update of the chat has the sport since a few hours before the analysis`() {
+        val now = at(20, 12)
+        val input = input(now, therapyEvents = listOf(exercise(at(19, 10), 30), exercise(at(20, 5), 30)))
+
+        val update = AdvisorSummaryBuilder(input).buildUpdate(since = at(20, 8))
+
+        assertEquals(listOf(SportEntry(0, "05:00", 30, SportEntry.EXERCISE)), update.sportEntries)
+        assertTrue(AdvisorSummaryJson.encodeUpdate(update).contains("\"sportEntries\""))
+    }
 
     // ---- Running mode ----
 

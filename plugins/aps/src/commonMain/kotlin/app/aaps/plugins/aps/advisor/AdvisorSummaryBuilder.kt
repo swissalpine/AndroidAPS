@@ -87,7 +87,8 @@ class AdvisorSummaryBuilder(private val input: AdvisorInput) {
             currentNight = currentNight(),
             careNotes = careNotes(since),
             profileChanges = changes,
-            profile = if (changes.isEmpty()) null else profile()
+            profile = if (changes.isEmpty()) null else profile(),
+            sportEntries = sportEntries(since - ACTIVITY_LOOK_BACK)
         )
     }
 
@@ -113,7 +114,8 @@ class AdvisorSummaryBuilder(private val input: AdvisorInput) {
         careNotes = careNotes(),
         runningModes = runningModeStretches(),
         currentNight = currentNight(),
-        recent = recentSlots()
+        recent = recentSlots(),
+        sportEntries = sportEntries(periodStart)
     )
 
     // ---- Running mode ----
@@ -174,6 +176,8 @@ class AdvisorSummaryBuilder(private val input: AdvisorInput) {
             val knownBasal = basalAt(start, offset) != null
             val basal = if (knownBasal) basalOfDay(start, end) else null
             val local = start + offset
+            // An entry without a duration counts in the slot where it starts.
+            fun during(time: Long, duration: Long) = time < end && time + max(duration, 1L) > start
             result.add(
                 RecentSlot(
                     at = "${WEEKDAY_NAMES[(local.floorDiv(MS_DAY) + 3).mod(7L).toInt()]} " +
@@ -184,12 +188,30 @@ class AdvisorSummaryBuilder(private val input: AdvisorInput) {
                     smbUnits = smbs.filter { inSlot(it.timestamp) }.sumOf { it.amount }.round2(),
                     manualBolusUnits = manualBoluses.filter { inSlot(it.timestamp) }.sumOf { it.amount }.round2(),
                     carbsGrams = carbs.filter { inSlot(it.timestamp) }.sumOf { it.amount }.round1(),
-                    iobUnits = input.loopRuns.filter { inSlot(it.timestamp) }.maxByOrNull { it.timestamp }?.iob?.round2()
+                    iobUnits = input.loopRuns.filter { inSlot(it.timestamp) }.maxByOrNull { it.timestamp }?.iob?.round2(),
+                    exercise = exercises.any { during(it.timestamp, it.duration) },
+                    activityTempTarget = activityTargets.any { during(it.timestamp, it.duration) }
                 )
             )
             start = end
         }
         return result
+    }
+
+    // ---- Sport ----
+
+    /** Sport entries and activity temp targets that end at [from] or later and have started, oldest first. */
+    private fun sportEntries(from: Long): List<SportEntry> {
+        fun entry(time: Long, utcOffset: Long, duration: Long, type: String): Pair<Long, SportEntry>? {
+            if (time > input.now || time + duration < from) return null
+            // Rounded down to the half hour, like recentHalfHours: no exact times are sent.
+            val minuteOfDay = ((time + utcOffset).mod(MS_DAY) / RECENT_STEP * RECENT_STEP / MS_MINUTE).toInt()
+            val start = "${(minuteOfDay / 60).toString().padStart(2, '0')}:${(minuteOfDay % 60).toString().padStart(2, '0')}"
+            return Pair(time, SportEntry(daysAgo(time, utcOffset), start, (duration / MS_MINUTE).toInt(), type))
+        }
+        val entries = exercises.mapNotNull { entry(it.timestamp, it.utcOffset, it.duration, SportEntry.EXERCISE) } +
+            activityTargets.mapNotNull { entry(it.timestamp, it.utcOffset, it.duration, SportEntry.ACTIVITY_TEMP_TARGET) }
+        return entries.sortedBy { it.first }.map { it.second }.takeLast(MAX_SPORT_ENTRIES)
     }
 
     // ---- Notes of the person ----
@@ -1160,6 +1182,7 @@ class AdvisorSummaryBuilder(private val input: AdvisorInput) {
         val WEEKDAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
         // The text of the notes of the person. Few and short, so the request stays small.
+        const val MAX_SPORT_ENTRIES = 60
         const val MAX_CARE_NOTES = 30
         const val MAX_CARE_NOTE_LENGTH = 200
 

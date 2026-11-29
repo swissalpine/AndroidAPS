@@ -61,6 +61,7 @@ object AdvisorSummaryJson {
             if (update.nightsFinished.isNotEmpty()) put("nightsFinished", array(update.nightsFinished, ::night))
             update.currentNight?.let { put("currentNightSoFar", night(it)) }
             if (update.careNotes.isNotEmpty()) put("careNotes", array(update.careNotes, ::careNote))
+            if (update.sportEntries.isNotEmpty()) put("sportEntries", array(update.sportEntries, ::sportEntry))
             if (update.profileChanges.isNotEmpty()) put("profileChanges", array(update.profileChanges, ::profileChange))
             update.profile?.let { put("profile", profile(it)) }
         }
@@ -103,6 +104,7 @@ object AdvisorSummaryJson {
         put("loopCorrections", array(summary.loopCorrections, ::loopCorrection))
         put("suspectedCompressionLows", array(summary.compressionLows, ::compressionLow))
         put("sport", sport(summary.sport))
+        if (summary.sportEntries.isNotEmpty()) put("sportEntries", array(summary.sportEntries, ::sportEntry))
         put("insulin", insulin(summary.insulin))
         summary.heart?.let { put("heart", heart(it)) }
         number("ketoProtectionPercent", summary.ketoProtectionPercent)
@@ -194,6 +196,15 @@ object AdvisorSummaryJson {
         if (s.manualBolusUnits > 0.0) put("manualBolusUnits", s.manualBolusUnits)
         if (s.carbsGrams > 0.0) put("carbsGrams", s.carbsGrams)
         number("iobUnits", s.iobUnits)
+        if (s.exercise) put("exercise", true)
+        if (s.activityTempTarget) put("activityTempTarget", true)
+    }
+
+    private fun sportEntry(e: SportEntry) = buildJsonObject {
+        put("daysAgo", e.daysAgo)
+        put("start", e.start)
+        put("durationMinutes", e.durationMinutes)
+        put("type", e.type)
     }
 
     private fun meal(m: MealResult) = buildJsonObject {

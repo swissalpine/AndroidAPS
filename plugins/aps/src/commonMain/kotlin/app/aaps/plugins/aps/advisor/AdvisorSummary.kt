@@ -4,7 +4,7 @@ package app.aaps.plugins.aps.advisor
  * A short, anonymous summary of the last days of therapy data.
  *
  * It is built on the phone from the local database. Nothing here is a raw record: there are no time stamps
- * and no names. Times are only an hour of the day (local time) or "days ago". The only free text is
+ * and no names. Times are only a time of the day (local time) or "days ago". The only free text is
  * [careNotes], and it is only filled when the person turned that on.
  *
  * Units: glucose in mg/dL, insulin in U, carbs in g.
@@ -75,7 +75,9 @@ data class AdvisorSummary(
      */
     val currentNight: NightResult? = null,
     /** The last 24 hours up to now in steps of 30 minutes, oldest first. It shows the shape that the other numbers hide. */
-    val recent: List<RecentSlot> = emptyList()
+    val recent: List<RecentSlot> = emptyList(),
+    /** The sport entries and activity temp targets of the period, oldest first. */
+    val sportEntries: List<SportEntry> = emptyList()
 )
 
 /**
@@ -102,6 +104,8 @@ data class RunningModeStretch(
  * @property basalUnits the basal that was given in the slot (temp basal and profile, without SMB). A suspend gives 0. Null when no profile is known
  * @property profileBasalUnits the basal the profile alone would give. The difference to [basalUnits] is what the loop took away or added
  * @property iobUnits the net insulin on board in the last loop run of the slot (0 = the level of the profile basal). Null when there is no run
+ * @property exercise a sport entry of the person lies in the slot
+ * @property activityTempTarget an activity temp target was active in the slot
  */
 data class RecentSlot(
     val at: String,
@@ -111,8 +115,31 @@ data class RecentSlot(
     val smbUnits: Double,
     val manualBolusUnits: Double,
     val carbsGrams: Double,
-    val iobUnits: Double?
+    val iobUnits: Double?,
+    val exercise: Boolean = false,
+    val activityTempTarget: Boolean = false
 )
+
+/**
+ * One sport entry or activity temp target, without any text.
+ *
+ * @property start the local time of the start, rounded down to the half hour, for example "09:30"
+ * @property durationMinutes how long it lasted. 0 when it has no duration
+ * @property type [EXERCISE] or [ACTIVITY_TEMP_TARGET]
+ */
+data class SportEntry(
+    val daysAgo: Int,
+    val start: String,
+    val durationMinutes: Int,
+    val type: String
+) {
+
+    companion object {
+
+        const val EXERCISE = "exercise"
+        const val ACTIVITY_TEMP_TARGET = "activity_temp_target"
+    }
+}
 
 /**
  * One Care Portal entry with its text.
@@ -657,5 +684,7 @@ data class AdvisorUpdate(
     val currentNight: NightResult? = null,
     val careNotes: List<CareNote> = emptyList(),
     val profileChanges: List<ProfileChange> = emptyList(),
-    val profile: ProfileSnapshot? = null
+    val profile: ProfileSnapshot? = null,
+    /** The sport since the analysis, and a few hours before it, because an entry can be made later. */
+    val sportEntries: List<SportEntry> = emptyList()
 )
