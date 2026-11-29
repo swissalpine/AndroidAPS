@@ -37,7 +37,6 @@ For watch apps or watch faces that send these requests:
 Data is sent to external services when you use these features. Read the text in the app first.
 
 ## Other changes
-- 10BE CarbCam can open the bolus wizard with carbs filled in (1–80 g).
 - Shorter time texts ("5m" instead of "5m ago") and other loop colors on Wear OS.
 - Easier to read script debug output on the OpenAPS tab.
 

@@ -238,9 +238,6 @@ class ComposeMainActivity : MetroAppCompatActivity() {
     private val _autoShowNotifications = mutableStateOf(false)
     private val disposable = CompositeDisposable()
 
-    // CarbCam: pending carbs from external Intent (via WizardLaunchActivity), consumed by AppContent
-    private val pendingCarbsIntent = mutableStateOf<Pair<Int, String?>?>(null)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AndroidStorage.failure != null) {
             // The settings cannot be opened, and AAPS is not started. This activity is not injected then (see
@@ -304,29 +301,9 @@ class ComposeMainActivity : MetroAppCompatActivity() {
 
         observePreferences()
 
-        consumeExternalCarbsIntent(intent)
-
         setContent {
             MainContent()
         }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        consumeExternalCarbsIntent(intent)
-    }
-
-    private fun consumeExternalCarbsIntent(intent: Intent?) {
-        intent ?: return
-        val carbs = intent.getIntExtra("external_carbs", 0)
-        if (carbs <= 0) return
-        val notes = intent.getStringExtra("external_notes")
-        // Strip extras so a configuration change does not re-trigger the navigation
-        intent.removeExtra("external_carbs")
-        intent.removeExtra("external_notes")
-        intent.removeExtra("external_source")
-        pendingCarbsIntent.value = carbs to notes
     }
 
     @Composable
@@ -379,14 +356,6 @@ class ComposeMainActivity : MetroAppCompatActivity() {
     private fun AppContent(navController: NavHostController) {
         // Trigger initial refresh when app content first appears (after init completes)
         LaunchedEffect(Unit) { refreshOnResume() }
-
-        // CarbCam: route pending external carbs intent to the Bolus Wizard
-        LaunchedEffect(pendingCarbsIntent.value) {
-            pendingCarbsIntent.value?.let { (carbs, notes) ->
-                navController.navigate(AppRoute.WizardDialog.createRoute(carbs = carbs, notes = notes))
-                pendingCarbsIntent.value = null
-            }
-        }
 
         // Track last navigated route as a Crashlytics custom key for crash reports
         DisposableEffect(navController) {

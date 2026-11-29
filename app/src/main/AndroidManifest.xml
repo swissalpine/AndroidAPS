@@ -79,18 +79,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name="app.aaps.activities.WizardLaunchActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:launchMode="singleInstance"
-            android:theme="@style/AppTheme.NoActionBar">
-            <intent-filter>
-                <action android:name="info.nightscout.androidaps.action.OPEN_BOLUS_WIZARD" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-
         <!-- Shown instead of the app when its settings cannot be opened. -->
         <activity
             android:name="app.aaps.settingsstore.SettingsUnreadableActivity"
