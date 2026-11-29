@@ -124,6 +124,31 @@ class AdvisorRunner(
         mutableChat.value = AdvisorChatUi()
     }
 
+    /**
+     * Deletes one kept analysis with its chat. The next analysis does not know about it. When it is the newest one,
+     * the one before it becomes the newest. That one has no chat, because its sent data was not kept.
+     */
+    @Synchronized
+    fun delete(timeMillis: Long) {
+        val before = history.load()
+        val entry = before.firstOrNull { it.timeMillis == timeMillis } ?: return
+        // An answer that is still awaited belongs to the newest analysis.
+        if (entry == before.first()) {
+            chatJob?.cancel()
+            mutableChat.value = AdvisorChatUi()
+        }
+        try {
+            history.delete(timeMillis)
+        } catch (e: IOException) {
+            aapsLogger.error(LTag.APS, "AI advisor: the analysis could not be deleted", e)
+            return
+        }
+        mutableHistory.value = history.load()
+        // The last answer is also held in memory. Without this it would stay on the screen.
+        val shown = mutableState.value
+        if (shown.phase == AdvisorPhase.DONE && (shown.outcome as? AdvisorOutcome.Success)?.report == entry.report) mutableState.value = AdvisorState()
+    }
+
     /** Sends a question or a remark about the newest analysis. Does nothing while an answer is awaited. */
     @Synchronized
     fun ask(question: String) {

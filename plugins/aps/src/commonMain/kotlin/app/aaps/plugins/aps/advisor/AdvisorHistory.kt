@@ -49,6 +49,9 @@ interface AdvisorHistoryStore {
     /** Replaces the kept analysis that has the same time as [entry]. Does nothing when there is none. */
     fun update(entry: AdvisorHistoryEntry)
 
+    /** Deletes the analysis of [timeMillis]. The others do not change. Does nothing when there is none. */
+    fun delete(timeMillis: Long)
+
     fun clear()
 }
 

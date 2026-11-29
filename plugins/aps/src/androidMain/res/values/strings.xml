@@ -185,6 +185,8 @@
     <string name="advisor_history_delete">Delete earlier analyses</string>
     <string name="advisor_history_delete_question">Delete all earlier analyses from this phone? The next analysis will not know about them.</string>
     <string name="advisor_history_delete_confirm">Delete</string>
+    <string name="advisor_delete_one">Delete this analysis</string>
+    <string name="advisor_delete_one_question">Delete this analysis and its chat from this phone? The next analysis will not know about it.</string>
     <string name="advisor_show_sent">Show the data that was sent</string>
     <string name="advisor_hide_sent">Hide the data that was sent</string>
     <string name="advisor_show_update">Show the update that was sent with the last question</string>

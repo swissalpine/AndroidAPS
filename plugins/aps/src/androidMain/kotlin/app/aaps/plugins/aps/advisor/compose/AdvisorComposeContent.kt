@@ -41,6 +41,7 @@ class AdvisorComposeContent(
             onStart = runner::start,
             onCancel = runner::cancel,
             onAsk = runner::ask,
+            onDelete = runner::delete,
             onClearHistory = runner::clearHistory,
             onSettings = onSettings
         )

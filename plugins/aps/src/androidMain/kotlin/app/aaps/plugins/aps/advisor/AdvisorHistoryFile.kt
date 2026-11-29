@@ -34,6 +34,13 @@ class AdvisorHistoryFile(private val fileOf: () -> File) : AdvisorHistoryStore {
         write(entries.map { if (it.timeMillis == entry.timeMillis) entry else it })
     }
 
+    @Synchronized
+    override fun delete(timeMillis: Long) {
+        val entries = load()
+        if (entries.none { it.timeMillis == timeMillis }) return
+        write(entries.filterNot { it.timeMillis == timeMillis })
+    }
+
     private fun write(entries: List<AdvisorHistoryEntry>) {
         val file = fileOf()
         file.parentFile?.mkdirs()

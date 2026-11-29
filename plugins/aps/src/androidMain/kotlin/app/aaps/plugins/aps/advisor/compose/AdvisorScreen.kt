@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,6 +64,7 @@ fun AdvisorScreen(
     onStart: () -> Unit,
     onCancel: () -> Unit,
     onAsk: (String) -> Unit,
+    onDelete: (Long) -> Unit,
     onClearHistory: () -> Unit,
     onSettings: (() -> Unit)?
 ) {
@@ -134,9 +136,10 @@ fun AdvisorScreen(
                 updateJson = newest.lastUpdateJson
             )
         }
+        if (newestIsShown && newest != null) key(newest.timeMillis) { DeleteAnalysis { onDelete(newest.timeMillis) } }
         // The newest kept analysis is left out when it is shown above.
         val earlier = if (newestIsShown) history.drop(1) else history
-        if (earlier.isNotEmpty()) EarlierAnalyses(earlier, confirmedWarnings, onConfirmWarnings, onClearHistory)
+        if (earlier.isNotEmpty()) EarlierAnalyses(earlier, confirmedWarnings, onConfirmWarnings, onDelete, onClearHistory)
     }
 }
 
@@ -243,11 +246,13 @@ private fun EarlierAnalyses(
     entries: List<AdvisorHistoryEntry>,
     confirmedWarnings: Set<String>,
     onConfirmWarnings: (List<ProfileWarning>) -> Unit,
+    onDelete: (Long) -> Unit,
     onClear: () -> Unit
 ) {
     var confirm by remember { mutableStateOf(false) }
     Text(text = stringResource(R.string.advisor_history_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-    entries.forEach { EarlierAnalysis(it, confirmedWarnings, onConfirmWarnings) }
+    // The key keeps "open" with its own entry when an entry above it is deleted.
+    entries.forEach { key(it.timeMillis) { EarlierAnalysis(it, confirmedWarnings, onConfirmWarnings, onDelete) } }
     TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.advisor_history_delete)) }
     if (confirm) {
         AlertDialog(
@@ -263,7 +268,12 @@ private fun EarlierAnalyses(
 
 /** One kept analysis. The line opens and closes the answer. */
 @Composable
-private fun EarlierAnalysis(entry: AdvisorHistoryEntry, confirmedWarnings: Set<String>, onConfirmWarnings: (List<ProfileWarning>) -> Unit) {
+private fun EarlierAnalysis(
+    entry: AdvisorHistoryEntry,
+    confirmedWarnings: Set<String>,
+    onConfirmWarnings: (List<ProfileWarning>) -> Unit,
+    onDelete: (Long) -> Unit
+) {
     var open by remember { mutableStateOf(false) }
     val time = remember(entry.timeMillis) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.timeMillis)) }
     TextButton(onClick = { open = !open }) {
@@ -276,6 +286,24 @@ private fun EarlierAnalysis(entry: AdvisorHistoryEntry, confirmedWarnings: Set<S
             confirmedWarnings = confirmedWarnings, onConfirmWarnings = onConfirmWarnings, onAskAbout = null
         )
         entry.chat.forEach { ChatBubble(it.role, it.text) }
+        DeleteAnalysis { onDelete(entry.timeMillis) }
+    }
+}
+
+/** The button that deletes one analysis. It asks first. */
+@Composable
+private fun DeleteAnalysis(onDelete: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.advisor_delete_one)) }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            text = { Text(stringResource(R.string.advisor_delete_one_question)) },
+            confirmButton = {
+                TextButton(onClick = { confirm = false; onDelete() }) { Text(stringResource(R.string.advisor_history_delete_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.advisor_cancel)) } }
+        )
     }
 }
 

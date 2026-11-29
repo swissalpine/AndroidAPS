@@ -98,6 +98,19 @@ class AdvisorHistoryFileTest {
     }
 
     @Test
+    fun `delete removes only the analysis of that time`() {
+        val store = AdvisorHistoryFile { file() }
+        store.add(entry(1))
+        store.add(entry(2))
+        store.add(entry(3))
+
+        store.delete(2)
+        store.delete(99)
+
+        assertThat(AdvisorHistoryFile { file() }.load().map { it.timeMillis }).containsExactly(3L, 1L).inOrder()
+    }
+
+    @Test
     fun `clear removes everything and no temporary file stays`() {
         val store = AdvisorHistoryFile { file() }
         store.add(entry(1))

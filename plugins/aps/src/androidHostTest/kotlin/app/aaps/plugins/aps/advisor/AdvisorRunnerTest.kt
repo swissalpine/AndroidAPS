@@ -84,6 +84,10 @@ class AdvisorRunnerTest {
             if (index >= 0) entries[index] = entry
         }
 
+        override fun delete(timeMillis: Long) {
+            entries.removeAll { it.timeMillis == timeMillis }
+        }
+
         override fun clear() {
             entries.clear()
         }
@@ -120,12 +124,39 @@ class AdvisorRunnerTest {
     )
 
     @Test
+    fun `one analysis can be deleted and the others stay`() {
+        val store = MemoryHistory()
+        val newer = earlierEntry.copy(timeMillis = now - 86_400_000L, report = earlierEntry.report.copy(overall = "Newer answer"))
+        store.entries.addAll(listOf(newer, earlierEntry))
+        val runner = runner(engine(), history = store)
+
+        runner.delete(newer.timeMillis)
+
+        assertThat(store.entries).containsExactly(earlierEntry)
+        assertThat(runner.historyEntries.value).containsExactly(earlierEntry)
+    }
+
+    @Test
+    fun `deleting the analysis that is on the screen takes it from the screen`() = runBlocking<Unit> {
+        val store = MemoryHistory()
+        val runner = runner(engine(), history = store)
+        runner.run()
+        assertThat(runner.state.value.phase).isEqualTo(AdvisorPhase.DONE)
+
+        runner.delete(store.entries.single().timeMillis)
+
+        assertThat(runner.state.value).isEqualTo(AdvisorState())
+        assertThat(runner.historyEntries.value).isEmpty()
+    }
+
+    @Test
     fun `making the runner does not read the history, loading it does`() {
         var reads = 0
         val store = object : AdvisorHistoryStore {
             override fun load(): List<AdvisorHistoryEntry> = listOf(earlierEntry).also { reads++ }
             override fun add(entry: AdvisorHistoryEntry) = Unit
             override fun update(entry: AdvisorHistoryEntry) = Unit
+            override fun delete(timeMillis: Long) = Unit
             override fun clear() = Unit
         }
         // Unconfined: the read runs at once, so the test does not wait for another thread.
