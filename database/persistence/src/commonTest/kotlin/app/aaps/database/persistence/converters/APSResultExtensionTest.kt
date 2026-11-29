@@ -100,6 +100,40 @@ internal class APSResultExtensionTest {
         assertEquals(19.7, (read.rawData() as RT).variable_sens)
     }
 
+    // Rows of another build stay in the database. An AutoISF build with more profile fields wrote rows that
+    // stopped every read of their time range.
+    @Test
+    fun unknownFieldsOfAnotherBuildAreIgnored() {
+        listOf(APSResult.Algorithm.SMB, APSResult.Algorithm.AUTO_ISF).forEach { algorithm ->
+            val stored = FakeApsResult(algorithm).toDb()
+            stored.currentTempJson = """{"duration":30,"rate":0.5,"minutesrunning":null,"recent_steps_10_minutes":90}"""
+            stored.mealDataJson = """{"carbs":12.0,"recent_steps_10_minutes":90}"""
+
+            val read = stored.fromDb { FakeApsResult() }
+
+            assertEquals(0.5, read.currentTemp?.rate, "$algorithm")
+            assertEquals(12.0, read.mealData?.carbs, "$algorithm")
+        }
+    }
+
+    @Test
+    fun unreadablePartsLoseOnlyThatPart() {
+        listOf(APSResult.Algorithm.SMB, APSResult.Algorithm.AUTO_ISF).forEach { algorithm ->
+            val stored = FakeApsResult(algorithm).toDb()
+            stored.profileJson = """{"recent_steps_10_minutes":90}""" // all required fields are missing
+            stored.iobDataJson = "not json"
+            stored.mealDataJson = """{"carbs":12.0}"""
+
+            val read = stored.fromDb { FakeApsResult() }
+
+            assertNull(read.oapsProfile, "$algorithm")
+            assertNull(read.oapsProfileAutoIsf, "$algorithm")
+            assertNull(read.iobData, "$algorithm")
+            assertEquals(12.0, read.mealData?.carbs, "$algorithm")
+            assertEquals(19.7, (read.rawData() as RT).variable_sens, "$algorithm")
+        }
+    }
+
     /** Only the members `fromDb` and `toDb` use do something. The rest is never called by them. */
     private class FakeApsResult(
         override var algorithm: APSResult.Algorithm = APSResult.Algorithm.UNKNOWN,

@@ -3,7 +3,6 @@ package app.aaps.database.persistence.converters
 import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.core.interfaces.aps.AutosensResult
 import app.aaps.core.interfaces.aps.CurrentTemp
-import app.aaps.core.interfaces.aps.GlucoseStatus
 import app.aaps.core.interfaces.aps.GlucoseStatusAutoIsf
 import app.aaps.core.interfaces.aps.GlucoseStatusSMB
 import app.aaps.core.interfaces.aps.IobTotal
@@ -12,7 +11,6 @@ import app.aaps.core.interfaces.aps.OapsProfile
 import app.aaps.core.interfaces.aps.OapsProfileAutoIsf
 import app.aaps.core.interfaces.aps.RT
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ArraySerializer
 import kotlinx.serialization.json.Json
@@ -29,39 +27,41 @@ fun app.aaps.database.entities.APSResult.fromDb(apsResultProvider: () -> APSResu
         app.aaps.database.entities.APSResult.Algorithm.SMB      ->
             apsResultProvider().with(rtJson.decodeFromString(this.resultJson)).also { result ->
                 result.date = this.timestamp
-                result.glucoseStatus = this.glucoseStatusJson?.toGlucoseStatus(GlucoseStatusSMB.serializer())
-                result.currentTemp = this.currentTempJson?.let { Json.decodeFromString(it) }
-                result.iobData = this.iobDataJson?.let { Json.decodeFromString(it) }
-                result.oapsProfile = this.profileJson?.let { Json.decodeFromString(it) }
-                result.mealData = this.mealDataJson?.let { Json.decodeFromString(it) }
-                result.autosensResult = this.autosensDataJson?.let { Json.decodeFromString(it) }
+                result.glucoseStatus = this.glucoseStatusJson?.readPart<GlucoseStatusSMB>()
+                result.currentTemp = this.currentTempJson?.readPart()
+                result.iobData = this.iobDataJson?.readPart()
+                result.oapsProfile = this.profileJson?.readPart()
+                result.mealData = this.mealDataJson?.readPart()
+                result.autosensResult = this.autosensDataJson?.readPart()
             }
 
         app.aaps.database.entities.APSResult.Algorithm.AUTO_ISF ->
             apsResultProvider().with(rtJson.decodeFromString(this.resultJson)).also { result ->
                 result.date = this.timestamp
-                result.glucoseStatus = this.glucoseStatusJson?.toGlucoseStatus(GlucoseStatusAutoIsf.serializer())
-                result.currentTemp = this.currentTempJson?.let { Json.decodeFromString(it) }
-                result.iobData = this.iobDataJson?.let { Json.decodeFromString(it) }
-                result.oapsProfileAutoIsf = this.profileJson?.let { Json.decodeFromString(it) }
-                result.mealData = this.mealDataJson?.let { Json.decodeFromString(it) }
-                result.autosensResult = this.autosensDataJson?.let { Json.decodeFromString(it) }
+                result.glucoseStatus = this.glucoseStatusJson?.readPart<GlucoseStatusAutoIsf>()
+                result.currentTemp = this.currentTempJson?.readPart()
+                result.iobData = this.iobDataJson?.readPart()
+                result.oapsProfileAutoIsf = this.profileJson?.readPart()
+                result.mealData = this.mealDataJson?.readPart()
+                result.autosensResult = this.autosensDataJson?.readPart()
             }
 
         else                                                    -> error("Unsupported")
     }
 
 /**
- * Reads the glucose status with the same class that [toDb] wrote.
+ * Reads one stored part of a result.
  *
- * `GlucoseStatus` is an interface, so decoding to it always failed and every result came back without
- * a glucose status. The APS plugins then loaded no variable sensitivity at start, and the 24 h average
- * ISF for the wizard and COB was lost on every restart (#4589). A row that cannot be read loses only
- * its glucose status, not the whole result.
+ * Another build can have written the row, for example one with an other AutoISF version. Fields this build
+ * does not know are ignored. A part that still cannot be read is null, so the row loses only that part and
+ * not the whole result. Without this, one such row stops every read of the time range it is in.
+ *
+ * The glucose status must be read with the class that [toDb] wrote. `GlucoseStatus` is an interface, so
+ * decoding to it always failed and every result came back without a glucose status (#4589).
  */
-private fun <T : GlucoseStatus> String.toGlucoseStatus(serializer: KSerializer<T>): T? =
+private inline fun <reified T> String.readPart(): T? =
     try {
-        rtJson.decodeFromString(serializer, this)
+        rtJson.decodeFromString<T>(this)
     } catch (_: SerializationException) {
         null
     }
