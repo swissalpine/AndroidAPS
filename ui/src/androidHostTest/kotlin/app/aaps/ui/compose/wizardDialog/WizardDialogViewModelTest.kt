@@ -3,10 +3,13 @@ package app.aaps.ui.compose.wizardDialog
 import androidx.lifecycle.SavedStateHandle
 import app.aaps.core.data.model.BolusWizardData
 import app.aaps.core.data.model.CarbsType
+import app.aaps.core.data.model.FD
 import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.time.T
+import app.aaps.core.data.ue.Action
+import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.automation.Automation
 import app.aaps.core.interfaces.bolus.WizardExecutor
 import app.aaps.core.interfaces.configuration.Config
@@ -65,6 +68,7 @@ import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mockingDetails
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -922,6 +926,191 @@ internal class WizardDialogViewModelTest {
         advanceUntilIdle()
 
         assertThat(sut.uiState.value.percentage).isEqualTo(100)
+    }
+
+    // --- Saved foods ---
+
+    private val muesli = FD(id = 7, name = "Muesli", portion = 200.0, unit = "g", carbs = 60, fat = 10, protein = 16)
+    private val croissant = FD(id = 8, name = "Croissant", portion = 1.0, unit = "piece", carbs = 26, fat = 12, protein = 5)
+
+    @Test
+    fun `a weighed meal is saved with its totals and its weight in grams`() = runTest(mainDispatcher.scheduler) {
+        whenever(persistenceLayer.insertOrUpdateFood(any())).thenReturn(PersistenceLayer.TransactionResult())
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
+        scanAndAdd("4006381333931", yogurt, 100, scanNext = true)
+        scanAndAdd("5000112637922", bread, 50, scanNext = false)
+
+        sut.food.saveFavorite("  Breakfast  ", "", "portion")
+        advanceUntilIdle()
+
+        val captor = argumentCaptor<FD>()
+        verify(persistenceLayer).insertOrUpdateFood(captor.capture())
+        val saved = captor.firstValue
+        assertThat(saved.name).isEqualTo("Breakfast")
+        assertThat(saved.category).isNull()
+        assertThat(saved.portion).isEqualTo(150.0)
+        assertThat(saved.unit).isEqualTo("g")
+        assertThat(saved.carbs).isEqualTo(29)
+        assertThat(saved.fat).isEqualTo(6)
+        assertThat(saved.protein).isEqualTo(9)
+        assertThat(sut.food.foodState.value.favoriteSave).isEqualTo(FavoriteSave.SAVED)
+    }
+
+    @Test
+    fun `a meal with a food without weight is saved as one portion`() = runTest(mainDispatcher.scheduler) {
+        whenever(persistenceLayer.insertOrUpdateFood(any())).thenReturn(PersistenceLayer.TransactionResult())
+        whenever(persistenceLayer.getFoods()).thenReturn(listOf(croissant))
+        sut.food.openFood()
+        sut.food.openFavorites()
+        advanceUntilIdle()
+        sut.food.pickFavorite(sut.food.foodState.value.favorites.single())
+        sut.food.addProduct(scanNext = false)
+
+        sut.food.saveFavorite("Croissant breakfast", "Breakfast", "portion")
+        advanceUntilIdle()
+
+        val captor = argumentCaptor<FD>()
+        verify(persistenceLayer).insertOrUpdateFood(captor.capture())
+        assertThat(captor.firstValue.portion).isEqualTo(1.0)
+        assertThat(captor.firstValue.unit).isEqualTo("portion")
+        assertThat(captor.firstValue.category).isEqualTo("Breakfast")
+    }
+
+    @Test
+    fun `a changed meal can be saved again`() = runTest(mainDispatcher.scheduler) {
+        whenever(persistenceLayer.insertOrUpdateFood(any())).thenReturn(PersistenceLayer.TransactionResult())
+        sut.food.openFood()
+        sut.food.startBarcodeScan()
+        scanAndAdd("4006381333931", yogurt, 100, scanNext = false)
+        sut.food.saveFavorite("Yogurt", "", "portion")
+        advanceUntilIdle()
+        assertThat(sut.food.foodState.value.favoriteSave).isEqualTo(FavoriteSave.SAVED)
+
+        sut.food.updateFoodItemGrams(0, 200)
+
+        assertThat(sut.food.foodState.value.favoriteSave).isEqualTo(FavoriteSave.NONE)
+    }
+
+    @Test
+    fun `a saved food in grams is given in grams, starting with its portion`() = runTest(mainDispatcher.scheduler) {
+        whenever(persistenceLayer.getFoods()).thenReturn(listOf(muesli))
+        sut.food.openFood()
+        sut.food.openFavorites()
+        advanceUntilIdle()
+        assertThat(sut.food.foodState.value.favoritesLoaded).isTrue()
+
+        sut.food.pickFavorite(sut.food.foodState.value.favorites.single())
+        val picked = sut.food.foodState.value
+        assertThat(picked.step).isEqualTo(FoodStep.PRODUCT)
+        assertThat(picked.productSource).isEqualTo(ProductSource.FAVORITE_GRAMS)
+        assertThat(picked.productGrams).isEqualTo(200)
+
+        sut.food.updateProductGrams(100) // half of the saved portion
+        sut.food.addProduct(scanNext = true) // a saved food has no camera for a next one
+
+        val food = sut.food.foodState.value
+        assertThat(food.step).isEqualTo(FoodStep.RESULT)
+        assertThat(food.items.single().grams).isEqualTo(100)
+        assertThat(food.carbs).isEqualTo(30)
+        assertThat(food.fat).isEqualTo(5)
+        assertThat(food.protein).isEqualTo(8)
+        // The extended carbs come from the fixed rule: under 20 g fat and protein there are none.
+        assertThat(food.eCarbs).isEqualTo(0)
+    }
+
+    @Test
+    fun `a saved food without weight is given in percent of a portion and has no weight in the meal`() = runTest(mainDispatcher.scheduler) {
+        whenever(persistenceLayer.getFoods()).thenReturn(listOf(croissant))
+        sut.food.openFood()
+        sut.food.openFavorites()
+        advanceUntilIdle()
+
+        sut.food.pickFavorite(sut.food.foodState.value.favorites.single())
+        assertThat(sut.food.foodState.value.productSource).isEqualTo(ProductSource.FAVORITE_PORTION)
+        assertThat(sut.food.foodState.value.productGrams).isEqualTo(100)
+        sut.food.updateProductGrams(200) // two croissants
+        sut.food.addProduct(scanNext = false)
+
+        val food = sut.food.foodState.value
+        assertThat(food.items.single().grams).isEqualTo(0)
+        assertThat(food.carbs).isEqualTo(52)
+        assertThat(food.fat).isEqualTo(24)
+        assertThat(food.protein).isEqualTo(10)
+        // 9 * 24 + 4 * 10 = 256 kcal: 26 g extended carbs over 4 hours.
+        assertThat(food.eCarbs).isEqualTo(26)
+        assertThat(food.eCarbsDurationHours).isEqualTo(4)
+    }
+
+    @Test
+    fun `cancel in the amount of a saved food goes back to the list`() = runTest(mainDispatcher.scheduler) {
+        whenever(persistenceLayer.getFoods()).thenReturn(listOf(muesli))
+        sut.food.openFood()
+        sut.food.openFavorites()
+        advanceUntilIdle()
+        sut.food.pickFavorite(sut.food.foodState.value.favorites.single())
+
+        sut.food.cancelProduct()
+
+        assertThat(sut.food.foodState.value.step).isEqualTo(FoodStep.FAVORITES)
+    }
+
+    @Test
+    fun `a deleted saved food is marked as not valid and leaves the list`() = runTest(mainDispatcher.scheduler) {
+        whenever(persistenceLayer.getFoods()).thenReturn(listOf(muesli, croissant))
+        whenever(persistenceLayer.invalidateFood(any(), any(), any())).thenReturn(PersistenceLayer.TransactionResult())
+        sut.food.openFood()
+        sut.food.openFavorites()
+        advanceUntilIdle()
+
+        sut.food.deleteFavorite(sut.food.foodState.value.favorites.first { it.id == 7L })
+        advanceUntilIdle()
+
+        verify(persistenceLayer).invalidateFood(eq(7L), eq(Action.FOOD_REMOVED), eq(Sources.Food))
+        assertThat(sut.food.foodState.value.favorites.map { it.name }).containsExactly("Croissant")
+    }
+
+    @Test
+    fun `a food that cannot be deleted stays in the list and the person is told`() = runTest(mainDispatcher.scheduler) {
+        whenever(persistenceLayer.getFoods()).thenReturn(listOf(muesli))
+        whenever(persistenceLayer.invalidateFood(any(), any(), any())).thenThrow(IllegalArgumentException("no such food"))
+        sut.food.openFood()
+        sut.food.openFavorites()
+        advanceUntilIdle()
+
+        sut.food.deleteFavorite(sut.food.foodState.value.favorites.single())
+        advanceUntilIdle()
+
+        val food = sut.food.foodState.value
+        assertThat(food.favorites).hasSize(1)
+        assertThat(food.favoriteError).isEqualTo(FavoriteError.DELETE)
+    }
+
+    @Test
+    fun `a list that cannot be read is told, not shown as empty`() = runTest(mainDispatcher.scheduler) {
+        whenever(persistenceLayer.getFoods()).thenThrow(IllegalStateException("database closed"))
+        sut.food.openFood()
+
+        sut.food.openFavorites()
+        advanceUntilIdle()
+
+        val food = sut.food.foodState.value
+        assertThat(food.favoritesLoaded).isTrue()
+        assertThat(food.favoriteError).isEqualTo(FavoriteError.LOAD)
+    }
+
+    @Test
+    fun `the search finds a saved food by name or category`() {
+        val state = WizardFoodState(
+            favorites = listOf(
+                FoodFavorite(1, "Muesli", "Breakfast", 200.0, "g", 60, 10, 16),
+                FoodFavorite(2, "Pizza", null, 1.0, "piece", 90, 30, 25)
+            ),
+            favoriteQuery = "break"
+        )
+
+        assertThat(state.shownFavorites.map { it.name }).containsExactly("Muesli")
+        assertThat(state.copy(favoriteQuery = "  ").shownFavorites).hasSize(2)
     }
 
     private companion object {

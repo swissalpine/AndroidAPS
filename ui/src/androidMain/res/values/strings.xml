@@ -434,4 +434,19 @@
     <string name="wizard_food_error_bad_response">The answer could not be read. Try again.</string>
     <string name="wizard_food_error_no_food">No food was found. Describe the meal in more detail or add a photo.</string>
     <string name="wizard_food_error_not_ready">There is no API key. Enter it in the settings of the AI advisor.</string>
+    <string name="wizard_food_favorites">Saved foods</string>
+    <string name="wizard_food_favorites_empty">No saved foods yet. After an estimate or a scan, tap \"Save as favorite\".</string>
+    <string name="wizard_food_favorite_line" comment="One saved food in the list. %1$s = portion, %2$s = unit of the portion, %3$d = carbs, %4$d = fat, %5$d = protein, all in grams. Example: 250 g: 45 g carbs, 12 g fat, 15 g protein">%1$s %2$s: %3$d g carbs, %4$d g fat, %5$d g protein</string>
+    <string name="wizard_food_favorite_delete_title">Delete saved food?</string>
+    <string name="wizard_food_favorite_delete_message" comment="%1$s = name of the saved food. Example: Breakfast muesli is deleted from the food list and from Nightscout.">%1$s is deleted from the food list and from Nightscout.</string>
+    <string name="wizard_food_save_favorite">Save as favorite</string>
+    <string name="wizard_food_favorite_saved">Saved as favorite</string>
+    <string name="wizard_food_favorite_save_failed">The food could not be saved.</string>
+    <string name="wizard_food_favorites_load_failed">The saved foods could not be read.</string>
+    <string name="wizard_food_favorite_delete_failed">The food could not be deleted.</string>
+    <string name="wizard_food_favorite_category">Category (optional)</string>
+    <string name="wizard_food_favorite_save_hint">Carbs, fat and protein of the whole meal are saved. The extra carbs are calculated again when you use it.</string>
+    <string name="wizard_food_favorite_portion_unit" comment="Unit of a saved meal that has no weight in grams, as in: 1 portion. It is saved in the food list. Keep it short.">portion</string>
+    <string name="wizard_food_favorite_per_portion" comment="Values of one portion of a saved food. %1$.1f = carbs in grams, %2$.1f = fat in grams, %3$.1f = protein in grams. Example: Per portion: 45.0 g carbs, 12.0 g fat, 15.0 g protein">Per portion: %1$.1f g carbs, %2$.1f g fat, %3$.1f g protein</string>
+    <string name="wizard_food_favorite_amount_percent">Amount in percent of one portion</string>
 </resources>

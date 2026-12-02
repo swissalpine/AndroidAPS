@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.wizardDialog
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,13 +15,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -31,7 +38,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +60,7 @@ import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.BarcodeScanner
+import app.aaps.core.ui.compose.dialogs.OkCancelDialog
 import app.aaps.core.ui.compose.FoodPhotoLauncher
 import app.aaps.core.ui.compose.NumberInputRow
 import app.aaps.core.ui.compose.icons.IcBarcode
@@ -57,6 +68,7 @@ import app.aaps.core.ui.compose.navigation.color
 import app.aaps.core.ui.compose.rememberFoodPhotoLauncher
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
+import kotlin.math.roundToInt
 
 /**
  * What the sheet can do, and what the person did in it. One object, so the sheet does not take twenty functions.
@@ -82,6 +94,12 @@ internal class WizardFoodActions(
     val onDelayChange: (Int) -> Unit,
     val onDurationChange: (Int) -> Unit,
     val onNoteChange: (String) -> Unit,
+    val onFavorites: () -> Unit,
+    val onFavoritesClose: () -> Unit,
+    val onFavoriteQueryChange: (String) -> Unit,
+    val onFavoritePick: (FoodFavorite) -> Unit,
+    val onFavoriteDelete: (FoodFavorite) -> Unit,
+    val onFavoriteSave: (name: String, category: String, portionUnit: String) -> Unit,
     val onUse: () -> Unit,
     val onDismiss: () -> Unit
 )
@@ -125,6 +143,12 @@ internal fun FoodSheetHost(
             onDelayChange = session::updateFoodECarbsDelay,
             onDurationChange = session::updateFoodECarbsDuration,
             onNoteChange = session::updateFoodNote,
+            onFavorites = session::openFavorites,
+            onFavoritesClose = session::closeFavorites,
+            onFavoriteQueryChange = session::updateFavoriteQuery,
+            onFavoritePick = session::pickFavorite,
+            onFavoriteDelete = session::deleteFavorite,
+            onFavoriteSave = session::saveFavorite,
             onUse = onUse,
             onDismiss = session::closeFood
         )
@@ -215,12 +239,13 @@ internal fun WizardFoodSheet(
                 )
             }
             when (state.step) {
-                FoodStep.INPUT   -> FoodInput(state, photo, aiAvailable, barcodeAvailable, actions)
-                FoodStep.SCAN    -> FoodScan(actions)
-                FoodStep.LOADING -> FoodLoading(state.barcode)
-                FoodStep.PRODUCT -> FoodProductStep(state, actions)
-                FoodStep.RESULT  -> FoodResult(state, maxCarbs, actions)
-                FoodStep.HIDDEN  -> Unit
+                FoodStep.INPUT     -> FoodInput(state, photo, aiAvailable, barcodeAvailable, actions)
+                FoodStep.SCAN      -> FoodScan(actions)
+                FoodStep.LOADING   -> FoodLoading(state.barcode)
+                FoodStep.PRODUCT   -> FoodProductStep(state, actions)
+                FoodStep.FAVORITES -> FoodFavorites(state, actions)
+                FoodStep.RESULT    -> FoodResult(state, maxCarbs, actions)
+                FoodStep.HIDDEN    -> Unit
             }
         }
     }
@@ -334,7 +359,93 @@ private fun FoodInput(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+    // Saved foods need no AI and no camera, so the button is always there.
+    OutlinedButton(onClick = actions.onFavorites, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(stringResource(UiStrings.wizard_food_favorites), modifier = Modifier.padding(start = 8.dp))
+    }
 }
+
+/** The saved foods of the food database, with a search field. A tap on a food gives its amount, the bin deletes it. */
+@Composable
+private fun FoodFavorites(state: WizardFoodState, actions: WizardFoodActions) {
+    var toDelete by remember { mutableStateOf<FoodFavorite?>(null) }
+    TextField(
+        value = state.favoriteQuery,
+        onValueChange = actions.onFavoriteQueryChange,
+        label = { Text(stringResource(CoreUiStrings.search)) },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+    state.favoriteError?.let {
+        Text(
+            text = stringResource(
+                when (it) {
+                    FavoriteError.LOAD   -> UiStrings.wizard_food_favorites_load_failed
+                    FavoriteError.DELETE -> UiStrings.wizard_food_favorite_delete_failed
+                }
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+    val shown = state.shownFavorites
+    when {
+        !state.favoritesLoaded -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
+        state.favorites.isEmpty() -> if (state.favoriteError != FavoriteError.LOAD) Text(
+            text = stringResource(UiStrings.wizard_food_favorites_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        else -> Column {
+            shown.forEachIndexed { index, favorite ->
+                if (index > 0) HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { actions.onFavoritePick(favorite) }
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Text(text = favorite.name, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            text = stringResource(
+                                UiStrings.wizard_food_favorite_line,
+                                formatPortion(favorite.portion), favorite.unit, favorite.carbs, favorite.fat, favorite.protein
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { toDelete = favorite }) {
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(CoreUiStrings.delete))
+                    }
+                }
+            }
+        }
+    }
+    OutlinedButton(onClick = actions.onFavoritesClose, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(CoreUiStrings.cancel))
+    }
+    toDelete?.let { favorite ->
+        OkCancelDialog(
+            title = stringResource(UiStrings.wizard_food_favorite_delete_title),
+            message = stringResource(UiStrings.wizard_food_favorite_delete_message, favorite.name),
+            icon = Icons.Filled.Delete,
+            onConfirm = {
+                actions.onFavoriteDelete(favorite)
+                toDelete = null
+            },
+            onDismiss = { toDelete = null }
+        )
+    }
+}
+
+/** A portion without needless decimals: 250 and not 250.0, but 0.5 stays. */
+private fun formatPortion(portion: Double): String =
+    if (portion == portion.roundToInt().toDouble()) portion.roundToInt().toString() else ((portion * 10).roundToInt() / 10.0).toString()
 
 @Composable
 private fun FoodScan(actions: WizardFoodActions) {
@@ -377,22 +488,30 @@ private fun FoodProductStep(state: WizardFoodState, actions: WizardFoodActions) 
         text = product.name.ifBlank { stringResource(UiStrings.wizard_food_product_unnamed) },
         style = MaterialTheme.typography.titleMedium
     )
+    // A saved food without a weight is given in percent of one portion. Its values are those of one portion.
+    val perPortion = state.productSource == ProductSource.FAVORITE_PORTION
     Text(
-        text = stringResource(UiStrings.wizard_food_product_per_100g, product.carbsPer100g, product.fatPer100g, product.proteinPer100g),
+        text = stringResource(
+            if (perPortion) UiStrings.wizard_food_favorite_per_portion else UiStrings.wizard_food_product_per_100g,
+            product.carbsPer100g, product.fatPer100g, product.proteinPer100g
+        ),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     NumberInputRow(
-        labelRef = UiStrings.wizard_food_product_amount,
+        labelRef = if (perPortion) UiStrings.wizard_food_favorite_amount_percent else UiStrings.wizard_food_product_amount,
         value = state.productGrams.toDouble(),
         onValueChange = { actions.onProductGramsChange(it.toInt()) },
         valueRange = 1.0..FoodProduct.MAX_GRAMS.toDouble(),
         step = 10.0,
-        unitLabel = TextRef.Literal("g")
+        unitLabel = TextRef.Literal(if (perPortion) "%" else "g")
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { actions.onProductAdd(true) }, modifier = Modifier.weight(1f)) {
-            Text(stringResource(UiStrings.wizard_food_product_add_scan))
+        // Only a barcode has a next product to scan.
+        if (state.productSource == ProductSource.BARCODE) {
+            OutlinedButton(onClick = { actions.onProductAdd(true) }, modifier = Modifier.weight(1f)) {
+                Text(stringResource(UiStrings.wizard_food_product_add_scan))
+            }
         }
         Button(onClick = { actions.onProductAdd(false) }, modifier = Modifier.weight(1f)) {
             Text(stringResource(UiStrings.wizard_food_product_add_done))
@@ -494,10 +613,83 @@ private fun FoodResult(state: WizardFoodState, maxCarbs: Int, actions: WizardFoo
         singleLine = false,
         maxLines = 3
     )
+    FavoriteSaveRow(state, actions)
     Spacer(modifier = Modifier.height(4.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         OutlinedButton(onClick = actions.onAddMore, modifier = Modifier.weight(1f)) { Text(stringResource(UiStrings.wizard_food_add_food)) }
         Button(onClick = actions.onUse, modifier = Modifier.weight(2f)) { Text(stringResource(UiStrings.wizard_food_use)) }
+    }
+}
+
+/** The button that saves the meal in the food database, and what happened to the last save. */
+@Composable
+private fun FavoriteSaveRow(state: WizardFoodState, actions: WizardFoodActions) {
+    var showDialog by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = { showDialog = true },
+        // Saved once: a second tap would save the same meal again.
+        enabled = state.favoriteSave != FavoriteSave.SAVED,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(
+            text = stringResource(if (state.favoriteSave == FavoriteSave.SAVED) UiStrings.wizard_food_favorite_saved else UiStrings.wizard_food_save_favorite),
+            modifier = Modifier.padding(start = 8.dp)
+        )
+    }
+    if (state.favoriteSave == FavoriteSave.FAILED) {
+        Text(
+            text = stringResource(UiStrings.wizard_food_favorite_save_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+    if (showDialog) {
+        // The first proposal for the name is the note of the meal, else the names of its foods.
+        val proposal = state.note.ifBlank { state.items.joinToString(", ") { it.name } }
+        var name by rememberSaveable { mutableStateOf(proposal) }
+        var category by rememberSaveable { mutableStateOf("") }
+        val portionUnit = stringResource(UiStrings.wizard_food_favorite_portion_unit)
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            icon = { Icon(Icons.Filled.Star, contentDescription = null) },
+            title = { Text(stringResource(UiStrings.wizard_food_save_favorite)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(stringResource(CoreUiStrings.name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextField(
+                        value = category,
+                        onValueChange = { category = it },
+                        label = { Text(stringResource(UiStrings.wizard_food_favorite_category)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = stringResource(UiStrings.wizard_food_favorite_save_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        actions.onFavoriteSave(name, category, portionUnit)
+                        showDialog = false
+                    },
+                    enabled = name.isNotBlank()
+                ) { Text(stringResource(CoreUiStrings.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false }) { Text(stringResource(CoreUiStrings.cancel)) }
+            }
+        )
     }
 }
 

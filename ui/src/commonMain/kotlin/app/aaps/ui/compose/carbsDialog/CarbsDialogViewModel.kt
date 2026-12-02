@@ -21,6 +21,7 @@ import app.aaps.core.interfaces.food.FoodAnalyzer
 import app.aaps.core.interfaces.food.FoodProductLookup
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.iob.IobCobCalculator
+import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.navigation.ElementType
@@ -82,14 +83,15 @@ class CarbsDialogViewModel(
     private val appScope: CoroutineScope,
     private val nsClient: NsClient,
     private val foodAnalyzer: FoodAnalyzer,
-    foodProductLookup: FoodProductLookup
+    foodProductLookup: FoodProductLookup,
+    aapsLogger: AAPSLogger
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CarbsDialogUiState())
     val uiState: StateFlow<CarbsDialogUiState> = _uiState.asStateFlow()
 
     /** The food sheet. Its numbers only go into the dialog with [applyFood]. */
-    val food = FoodSession(viewModelScope, foodAnalyzer, foodProductLookup) { uiState.value.maxCarbs }
+    val food = FoodSession(viewModelScope, foodAnalyzer, foodProductLookup, persistenceLayer, aapsLogger) { uiState.value.maxCarbs }
 
     sealed class SideEffect {
         data class ShowDeliveryError(val comment: String) : SideEffect()

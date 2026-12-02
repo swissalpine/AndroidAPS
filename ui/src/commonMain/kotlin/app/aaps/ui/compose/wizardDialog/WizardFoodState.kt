@@ -18,8 +18,55 @@ enum class FoodStep {
     LOADING,
     /** A product was found. The person gives the amount. */
     PRODUCT,
+    /** The list of saved foods. The person picks one or deletes one. */
+    FAVORITES,
     /** The proposal. The person can change every number. */
     RESULT
+}
+
+/** Where the product of the [FoodStep.PRODUCT] step comes from, and in which unit its amount is given. */
+enum class ProductSource {
+
+    /** A barcode. The amount is in grams. */
+    BARCODE,
+
+    /** A saved food with a weight in grams. The amount is in grams. */
+    FAVORITE_GRAMS,
+
+    /** A saved food without a weight (a piece, a portion). The amount is in percent of one portion. */
+    FAVORITE_PORTION
+}
+
+/** What happened to the last "save as favorite" of this meal. */
+enum class FavoriteSave { NONE, SAVED, FAILED }
+
+/** A call to the food database for the list of saved foods failed. */
+enum class FavoriteError { LOAD, DELETE }
+
+/**
+ * A food of the food database, as the list of saved foods shows it.
+ *
+ * @param portion the common portion in [unit], for example 250 for 250 g
+ */
+@Immutable
+data class FoodFavorite(
+    val id: Long,
+    val name: String,
+    val category: String?,
+    val portion: Double,
+    val unit: String,
+    val carbs: Int,
+    val fat: Int,
+    val protein: Int
+) {
+
+    /** The amount can be given in grams. Other units (pieces, ml, portions) are given in percent of one portion. */
+    val inGrams: Boolean get() = unit.trim().equals(GRAMS, ignoreCase = true) && portion > 0
+
+    companion object {
+
+        const val GRAMS = "g"
+    }
 }
 
 /**
@@ -41,6 +88,17 @@ data class WizardFoodState(
     val barcode: String = "",
     val product: FoodProduct? = null,
     val productGrams: Int = 0,
+    val productSource: ProductSource = ProductSource.BARCODE,
+
+    // Saved foods (the food database)
+    val favorites: List<FoodFavorite> = emptyList(),
+    /** The list was read from the database. Before that, an empty list does not mean "no saved foods". */
+    val favoritesLoaded: Boolean = false,
+    val favoriteQuery: String = "",
+    val favoriteSave: FavoriteSave = FavoriteSave.NONE,
+    /** Why the list of saved foods could not be read or a food could not be deleted. Null when there was no problem. */
+    val favoriteError: FavoriteError? = null,
+
     /** The meal has a part that a model estimated. A meal of products only has numbers from the database. */
     val hasAi: Boolean = false,
 
@@ -60,4 +118,12 @@ data class WizardFoodState(
 ) {
 
     val canAnalyze: Boolean get() = description.isNotBlank() || photoCount > 0
+
+    /** The saved foods whose name or category contains the search text. */
+    val shownFavorites: List<FoodFavorite>
+        get() {
+            val query = favoriteQuery.trim()
+            if (query.isEmpty()) return favorites
+            return favorites.filter { it.name.contains(query, ignoreCase = true) || it.category?.contains(query, ignoreCase = true) == true }
+        }
 }
