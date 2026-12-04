@@ -16,14 +16,16 @@ data class IobUiState(
 )
 
 /**
- * @param text the COB value with its unit, e.g. "12 g"
+ * @param text the COB value with its unit, e.g. "12 g", without the extended carbs
  * @param carbsReq the carbs the loop asks for, in g, shown under the value; 0 when none are asked for
+ * @param futureCarbs the extended carbs still to come, in g, shown after the value as "(24)"; 0 when there are none
  */
 @Immutable
 data class CobUiState(
     val text: String = "",
     val carbsReq: Int = 0,
-    val cobValue: Double = 0.0
+    val cobValue: Double = 0.0,
+    val futureCarbs: Int = 0
 )
 
 @Immutable

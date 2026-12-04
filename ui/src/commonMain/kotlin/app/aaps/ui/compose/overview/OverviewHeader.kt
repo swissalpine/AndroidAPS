@@ -340,19 +340,22 @@ internal fun OverviewHeader(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         ring()
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(AapsSpacing.medium),
+                        // Close together and in the middle beside BG, see ValuesOverChipLines
+                        ValuesOverChipLines(
+                            gap = AapsSpacing.medium,
+                            chipGap = AapsSpacing.small,
+                            values = { IobCobValues(iobUiState = iobUiState, cobUiState = cobUiState, onIobClick = onIobChipClick, stacked = false, size = valueSize) },
+                            chips = {
+                                ChipLines(
+                                    gap = AapsSpacing.small,
+                                    first = tempTargetChip,
+                                    second = tbrChip,
+                                    third = sensitivityChip,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
                             modifier = Modifier.width(columnWidth)
-                        ) {
-                            IobCobValues(iobUiState = iobUiState, cobUiState = cobUiState, onIobClick = onIobChipClick, stacked = false, size = valueSize)
-                            ChipLines(
-                                gap = AapsSpacing.small,
-                                first = tempTargetChip,
-                                second = tbrChip,
-                                third = sensitivityChip,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                        )
                     }
                 }
 

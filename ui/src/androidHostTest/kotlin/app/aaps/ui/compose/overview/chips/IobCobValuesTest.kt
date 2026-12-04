@@ -9,8 +9,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.aaps.ui.compose.testing.AapsScreenFixture
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -37,12 +39,12 @@ class IobCobValuesTest {
 
     private val screen = AapsScreenFixture()
 
-    private fun setValues(carbsReq: Int = 0, stacked: Boolean = true, onIobClick: () -> Unit = {}) {
+    private fun setValues(carbsReq: Int = 0, futureCarbs: Int = 0, stacked: Boolean = true, onIobClick: () -> Unit = {}) {
         compose.setContent {
             screen.Content {
                 IobCobValues(
                     iobUiState = IobUiState(text = "1.20 U", iobTotal = 1.2),
-                    cobUiState = CobUiState(text = "12 g", carbsReq = carbsReq, cobValue = 12.0),
+                    cobUiState = CobUiState(text = "12 g", carbsReq = carbsReq, cobValue = 12.0, futureCarbs = futureCarbs),
                     onIobClick = onIobClick,
                     stacked = stacked
                 )
@@ -88,6 +90,38 @@ class IobCobValuesTest {
         compose.onNode(hasText("COB") and hasText("12 g")).assertExists()
     }
 
+    @Test
+    fun theExtendedCarbsStillToComeAreShownAfterTheValueAndReadWithIt() {
+        setValues(futureCarbs = 24)
+        compose.onNode(hasText("COB") and hasText("12 g (24)")).assertExists()
+    }
+
+    @Test
+    fun noExtendedCarbsShownWhenThereAreNone() {
+        setValues(futureCarbs = 0)
+        compose.onAllNodesWithText("(", substring = true).assertCountEquals(0)
+    }
+
+    /** The number big and bold, the unit and the extended carbs at the size of the name, and those dimmed. */
+    @Test
+    fun theNumberIsBigAndTheRestSmall() {
+        val size = ValueTextSize(TextStyle(fontSize = 22.sp), TextStyle(fontSize = 12.sp))
+        val text = valueText("47 g (24)", "47 g", size, Color.Gray)
+        fun styleAt(index: Int) = text.spanStyles.filter { index in it.start until it.end }.map { it.item }
+        // The number has no span, so it keeps the big style it is shown with
+        assertThat(styleAt(0)).isEmpty()
+        assertThat(styleAt(3).map { it.fontSize }).contains(size.name.fontSize)
+        assertThat(styleAt(3).map { it.color }).doesNotContain(Color.Gray)
+        assertThat(styleAt(6).map { it.fontSize }).contains(size.name.fontSize)
+        assertThat(styleAt(6).map { it.color }).contains(Color.Gray)
+    }
+
+    @Test
+    fun aValueWithoutANumberStaysBig() {
+        val text = valueText("n/a", "n/a", ValueTextSize(TextStyle(fontSize = 22.sp), TextStyle(fontSize = 12.sp)), Color.Gray)
+        assertThat(text.spanStyles).isEmpty()
+    }
+
     /** The carbs asked for are as high as the name they replace, so the two values stay on one line. */
     @Test
     fun sideBySideTheValuesStayOnOneLineWhenCarbsAreAskedFor() {
@@ -99,7 +133,10 @@ class IobCobValuesTest {
         compose.onNodeWithContentDescription("COB: 12 g 45 g required").assertExists()
     }
 
-    /** As large as fits, only in sizes of the theme, and two lines at the smallest when even that is too wide. */
+    /**
+     * At the size of the name when they fit, and smaller in two lines when even the smallest one-line size is
+     * too wide.
+     */
     @Test
     fun theCarbsAskedForGetSmallerWhenTheyDoNotFit() {
         val looks = mutableListOf<RequestLook>()
@@ -107,15 +144,14 @@ class IobCobValuesTest {
         compose.setContent {
             screen.Content {
                 name = valueTextSizes().first().name
-                for (width in listOf(400.dp, 80.dp, 20.dp)) looks += carbsRequestLook("45 g required", width, labelHeight = 30.dp, nameStyle = name)
+                for (width in listOf(400.dp, 20.dp)) looks += carbsRequestLook("45 g required", width, labelHeight = 30.dp, nameStyle = name)
             }
         }
         compose.waitForIdle()
-        val (wide, narrow, tiny) = looks.takeLast(3)
+        val (wide, tiny) = looks.takeLast(2)
         assertThat(wide.style.fontSize).isEqualTo(name.fontSize)
         assertThat(wide.maxLines).isEqualTo(1)
-        assertThat(narrow.style.fontSize.value).isLessThan(name.fontSize.value)
-        assertThat(narrow.maxLines).isEqualTo(1)
+        assertThat(tiny.style.fontSize.value).isLessThan(name.fontSize.value)
         assertThat(tiny.maxLines).isEqualTo(2)
     }
 }

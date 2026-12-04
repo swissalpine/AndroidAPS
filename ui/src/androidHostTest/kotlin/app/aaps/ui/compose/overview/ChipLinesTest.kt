@@ -2,6 +2,7 @@ package app.aaps.ui.compose.overview
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,8 +39,9 @@ import app.aaps.core.interfaces.R as InterfacesR
 import app.aaps.core.ui.R as CoreUiR
 
 /**
- * The chips beside BG, see [ChipLines]: always two lines, so the header does not change its height with
- * the live chips, and [chipLinesWidth], which decides whether they go there, in step with the real chips.
+ * The chips beside BG, see [ChipLines]: no empty line, and with the values over them ([ValuesOverChipLines]) in the
+ * middle of a place that does not change its height with the live chips; and [chipLinesWidth], which decides
+ * whether they go there, in step with the real chips.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -137,7 +139,56 @@ class ChipLinesTest {
         assertThat(compose.onNodeWithTag("third").getBoundsInRoot().left).isEqualTo(50.dp)
     }
 
-    private fun setLines(first: Dp?, second: Dp, third: Dp) {
+    /** No sensitivity shown: no empty line is left under the chips. */
+    @Test
+    fun withNoSensitivityThereIsNoEmptyLine() {
+        setLines(first = 100.dp, second = 80.dp, third = null)
+        assertThat(height()).isEqualTo(CHIP)
+        assertThat(top("second")).isEqualTo(top("first"))
+    }
+
+    /** One line of chips: the values and the chips close together, in the middle of the place of two lines. */
+    @Test
+    fun theValuesAndOneLineOfChipsAreTogetherInTheMiddle() {
+        setValuesOverLines(third = null)
+        // The place of two lines: 40 + 8 + 35 + 4 + 35 = 122; the content 40 + 8 + 35 = 83; (122 - 83) / 2 = 19.5
+        assertThat(height("whole")).isEqualTo(122.dp)
+        assertThat(top("values").value).isWithin(0.5f).of(19.5f)
+        assertThat(top("second") - (top("values") + 40.dp)).isEqualTo(8.dp)
+    }
+
+    /** With the sensitivity the content fills the place: the height stays the same, the whole moves up. */
+    @Test
+    fun aSecondLineMovesTheWholeUpAndTheHeightStaysTheSame() {
+        setValuesOverLines(third = 100.dp)
+        assertThat(height("whole")).isEqualTo(122.dp)
+        assertThat(top("values")).isEqualTo(0.dp)
+        assertThat(top("third") - top("second")).isEqualTo(CHIP + 4.dp)
+    }
+
+    private fun setValuesOverLines(third: Dp?) {
+        compose.setContent {
+            screen.Content {
+                ValuesOverChipLines(
+                    gap = 8.dp,
+                    chipGap = 4.dp,
+                    modifier = Modifier.width(200.dp).testTag("whole"),
+                    values = { Box(Modifier.size(200.dp, 40.dp).testTag("values")) },
+                    chips = {
+                        ChipLines(
+                            gap = 4.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                            first = { Box(Modifier.size(100.dp, CHIP).testTag("first")) },
+                            second = { Box(Modifier.size(80.dp, CHIP).testTag("second")) },
+                            third = { if (third != null) Box(Modifier.size(third, CHIP).testTag("third")) }
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    private fun setLines(first: Dp?, second: Dp, third: Dp?) {
         compose.setContent {
             screen.Content {
                 Box(Modifier.testTag("lines")) {
@@ -146,7 +197,8 @@ class ChipLinesTest {
                         modifier = Modifier.width(200.dp),
                         first = first?.let { { Box(Modifier.size(it, CHIP).testTag("first")) } },
                         second = { Box(Modifier.size(second, CHIP).testTag("second")) },
-                        third = { Box(Modifier.size(third, CHIP).testTag("third")) }
+                        // Null draws nothing, as the sensitivity chip does without a value
+                        third = { if (third != null) Box(Modifier.size(third, CHIP).testTag("third")) }
                     )
                 }
             }
@@ -155,7 +207,7 @@ class ChipLinesTest {
 
     private fun width(tag: String) = compose.onNodeWithTag(tag).getBoundsInRoot().let { it.right - it.left }
     private fun top(tag: String) = compose.onNodeWithTag(tag).getBoundsInRoot().top
-    private fun height() = compose.onNodeWithTag("lines").getBoundsInRoot().let { it.bottom - it.top }
+    private fun height(tag: String = "lines") = compose.onNodeWithTag(tag).getBoundsInRoot().let { it.bottom - it.top }
 
     private companion object {
 

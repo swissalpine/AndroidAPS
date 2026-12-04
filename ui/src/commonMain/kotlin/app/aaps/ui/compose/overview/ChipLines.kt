@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
@@ -18,10 +17,11 @@ import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.compose.overview.chips.ISF_ARROW_SIZE
 
 /**
- * The temp target ([first]), the temp basal ([second]) and the sensitivity ([third]) beside BG, in two
- * lines that stay two lines: the header must not grow or shrink while it is looked at. Each line is
- * centred and at least as high as a chip, so a missing chip does not change the height either. Where the
- * chips go is [chipLinesArrangement]. [first] may be missing and [third] may draw nothing.
+ * The temp target ([first]), the temp basal ([second]) and the sensitivity ([third]) beside BG, in up to
+ * two lines. Each line is centred and at least as high as a chip. Where the chips go is
+ * [chipLinesArrangement]. [first] may be missing and [third] may draw nothing: a line with no chip in it
+ * is left out, so there is no hole. That the header keeps its height all the same is the work of
+ * [ValuesOverChipLines].
  */
 @Composable
 internal fun ChipLines(
@@ -54,20 +54,56 @@ internal fun ChipLines(
         val (top, bottom) =
             if (arrangement == ChipLinesArrangement.SECOND_DOWN) listOfNotNull(firstChip) to listOfNotNull(secondChip, thirdChip)
             else listOfNotNull(firstChip, secondChip) to listOfNotNull(thirdChip)
+        // Only the lines with chips in them: an empty line would leave a hole, see ValuesOverChipLines
+        val lines = listOf(top, bottom).filter { it.isNotEmpty() }
         val least = lineHeight.roundToPx()
-        val topHeight = maxOf(least, top.maxOfOrNull { it.height } ?: 0)
-        val bottomHeight = maxOf(least, bottom.maxOfOrNull { it.height } ?: 0)
-        layout(width, topHeight + space + bottomHeight) {
+        val heights = lines.map { line -> maxOf(least, line.maxOf { it.height }) }
+        layout(width, heights.sum() + space * (lines.size - 1).coerceAtLeast(0)) {
             // Placed in reading order, which a screen reader follows
-            fun placeLine(line: List<Placeable>, y: Int, height: Int) {
+            var y = 0
+            lines.forEachIndexed { index, line ->
                 var x = (width - line.sumOf { it.width } - space * (line.size - 1)) / 2
                 for (chip in line) {
-                    chip.place(x, y + (height - chip.height) / 2)
+                    chip.place(x, y + (heights[index] - chip.height) / 2)
                     x += chip.width + space
                 }
+                y += heights[index] + space
             }
-            placeLine(top, 0, topHeight)
-            placeLine(bottom, topHeight + space, bottomHeight)
+        }
+    }
+}
+
+/**
+ * IOB and COB ([values]) over the [chips] of [ChipLines], close together with [gap] between them, the
+ * whole in the middle of its place. The place is as high as with two lines of chips ([chipGap] between
+ * them), or higher when the chips need more: so the header does not grow or shrink when a chip comes or
+ * goes, and a line more or less moves the whole by half a line, it stays in the middle beside BG.
+ */
+@Composable
+internal fun ValuesOverChipLines(
+    gap: Dp,
+    chipGap: Dp,
+    values: @Composable () -> Unit,
+    chips: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val lineHeight = AapsSpacing.chipHeight * LocalAapsScale.current
+    Layout(contents = listOf(values, chips), modifier = modifier) { (valueParts, chipParts), constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val valuesPlaced = valueParts.map { it.measure(loose) }
+        val chipsPlaced = chipParts.map { it.measure(loose) }
+        val space = gap.roundToPx()
+        val valuesHeight = valuesPlaced.maxOfOrNull { it.height } ?: 0
+        val chipsHeight = chipsPlaced.maxOfOrNull { it.height } ?: 0
+        val content = valuesHeight + space + chipsHeight
+        val reserved = valuesHeight + space + lineHeight.roundToPx() * 2 + chipGap.roundToPx()
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(valuesPlaced.maxOfOrNull { it.width } ?: 0, chipsPlaced.maxOfOrNull { it.width } ?: 0)
+        val height = maxOf(content, reserved).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            // In reading order: the values first, then the chips
+            val top = (height - content) / 2
+            valuesPlaced.forEach { it.place(0, top) }
+            chipsPlaced.forEach { it.place(0, top + valuesHeight + space) }
         }
     }
 }

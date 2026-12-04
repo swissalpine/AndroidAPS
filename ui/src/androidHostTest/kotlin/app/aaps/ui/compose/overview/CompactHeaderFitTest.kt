@@ -80,7 +80,7 @@ class CompactHeaderFitTest {
     @Test
     @Config(qualifiers = "w900dp-h1300dp")
     fun onATabletTheValuesGoUnderBgExactlyWhereTheyStopFitting() {
-        checkTheSwitch(widths = 340..900 step 4)
+        checkTheSwitch(widths = 260..900 step 4)
     }
 
     /** The tablet layout with its clock beside BG: IOB and COB stand side by side under the clock. */
@@ -107,11 +107,12 @@ class CompactHeaderFitTest {
                     val beside = headerWidth.dp - bg + insets - headerMinGap() * GAP_WEIGHTS
                     slack = beside - if (sideBySide) iobCobValuesWidth() * 2 + AapsSpacing.medium else iobCobValuesWidth()
                     Column(Modifier.requiredWidth(beside)) {
-                        // With the name COB, and with the carbs asked for in its place: both have to fit
-                        for (carbsReq in listOf(0, 100)) {
+                        // With the name COB and no extended carbs, and with the carbs asked for in its place and
+                        // extended carbs after the value: both have to fit
+                        for ((carbsReq, futureCarbs) in listOf(0 to 0, 100 to 99)) {
                             IobCobValues(
                                 iobUiState = IobUiState(text = iob),
-                                cobUiState = CobUiState(text = cob, carbsReq = carbsReq),
+                                cobUiState = CobUiState(text = cob, carbsReq = carbsReq, futureCarbs = futureCarbs),
                                 onIobClick = {},
                                 stacked = !sideBySide,
                                 // As large as the header makes them where they fit
@@ -122,7 +123,8 @@ class CompactHeaderFitTest {
                 }
             }
         }
-        val tolerance = with(compose.density) { EARLY_SWITCH_TOLERANCE_PX.toDp() }
+        // Each value is rounded on its own, so side by side the tolerance counts twice
+        val tolerance = with(compose.density) { (EARLY_SWITCH_TOLERANCE_PX * if (sideBySide) 2 else 1).toDp() }
         val problems = mutableListOf<String>()
         var switches = 0
         for (fontScale in FONT_SCALES) {
@@ -156,7 +158,10 @@ class CompactHeaderFitTest {
                 .flatMap { node ->
                     val results = mutableListOf<TextLayoutResult>()
                     node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
-                    results.filter { it.lineCount > 1 && it.layoutInput.text.text != note }.map { "\"${it.layoutInput.text.text}\" takes ${it.lineCount} lines" }
+                    results.filter { it.lineCount > 1 && it.layoutInput.text.text != note }.map { "\"${it.layoutInput.text.text}\" takes ${it.lineCount} lines" } +
+                        // A word too long for its two lines is cut at the end, "100 g / require", which is not
+                        // reported as more lines than allowed
+                        results.filter { it.getLineEnd(it.lineCount - 1) < it.layoutInput.text.text.length }.map { "\"${it.layoutInput.text.text}\" is cut at the end" }
                 }
 
     private companion object {
@@ -166,9 +171,10 @@ class CompactHeaderFitTest {
 
         /**
          * How much too early the values may go under BG, in pixels: the text rounded up to a whole pixel and the
-         * one pixel the rule adds, and a hair for float rounding. On this test screen a pixel is a whole dp, on a
-         * phone a third of one.
+         * one pixel the rule adds, and a hair for float rounding. With small values the longest word of the carbs
+         * asked for can decide the width: measured alone it is up to a pixel wider than inside its line (the
+         * letter spacing after its last letter). On this test screen a pixel is a whole dp, on a phone a third of one.
          */
-        const val EARLY_SWITCH_TOLERANCE_PX = 2.05f
+        const val EARLY_SWITCH_TOLERANCE_PX = 3.05f
     }
 }

@@ -36,6 +36,18 @@ For watch apps or watch faces that send these requests:
 
 Data is sent to external services when you use these features. Read the text in the app first.
 
+## Overview layout
+- The top bar (menu, search, settings) hides after the start in every layout. Push up to hide
+  it, pull down at the top to show it again. While it is hidden, the menu button is left of the
+  profile pill.
+- IOB and COB stand side by side beside the BG circle, with the temp target, the temp basal and
+  the sensitivity under them. So there is no extra row under BG and the graph gets more room.
+- The numbers are big, the units ("U", "g") are small. Extended carbs that are still to come
+  are shown small and grey after COB: "47 g (24)".
+- Carbs the loop asks for ("45 g required") are shown in the place of the COB name.
+- The values and the chips stay close together and in the middle beside BG, without empty
+  lines. The height of the header does not change when a chip comes or goes.
+
 ## Other changes
 - Shorter time texts ("5m" instead of "5m ago") and other loop colors on Wear OS.
 - Easier to read script debug output on the OpenAPS tab.
