@@ -12,7 +12,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.aaps.core.ui.compose.AapsSpacing
@@ -22,6 +24,7 @@ import app.aaps.ui.compose.overview.chips.IobCobValues
 import app.aaps.ui.compose.overview.chips.IobUiState
 import app.aaps.ui.compose.overview.chips.iobCobValuesWidth
 import app.aaps.ui.compose.overview.chips.largestValueSize
+import app.aaps.ui.compose.overview.chips.valueText
 import app.aaps.ui.compose.testing.AapsScreenFixture
 import app.aaps.ui.compose.testing.textProblems
 import com.google.common.truth.Truth.assertThat
@@ -40,12 +43,14 @@ import app.aaps.core.ui.R as CoreUiR
  * The switch to the compact header ([isCompactHeader]) against the real IOB and COB values, at every
  * header width and font.
  *
- * Beside BG the values and their names must stay on one line: a value broken as "9.99 / U" or a name cut
- * in two is wrong. The carbs asked for, in the place of the COB name, may take two lines at the smallest
- * size, "100 g / required", but not break inside a word or between the amount and its unit. The rule switches exactly where they stop
- * fitting, for the example values it is built on. This pins both directions, so the rule and the values cannot drift apart: beside BG they always
- * fit, and they never go under BG while they would still have fitted. Beside BG the numbers are as large
- * as fit there, see [largestValueSize], and those must fit too.
+ * Beside BG the values and their names must stay on one line: a value broken as "-0.05 / U" or a name cut
+ * in two is wrong, and so is a number drawn smaller to fit (a value too wide for its place gets a smaller
+ * number, which is for IOB of 10 U and more, not for the usual values). The carbs asked for, in the place
+ * of the COB name, may take two lines at the smallest size, "100 g / required", but not break inside a word
+ * or between the amount and its unit. The rule switches exactly where they stop fitting, for the example
+ * values it is built on, negative IOB among them. This pins both directions, so the rule and the values
+ * cannot drift apart: beside BG they always fit, and they never go under BG while they would still have
+ * fitted. Beside BG the numbers are as large as fit there, see [largestValueSize], and those must fit too.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -57,16 +62,21 @@ class CompactHeaderFitTest {
 
     private val screen = AapsScreenFixture()
     private lateinit var iob: String
+    private lateinit var smallNegativeIob: String
     private lateinit var cob: String
+    private lateinit var cobWithFuture: String
     private lateinit var note: String
 
     @Before
     fun setUp() {
         val app = RuntimeEnvironment.getApplication()
         // The values the rule is built on, formatted as the overview shows them
-        iob = app.getString(InterfacesR.string.format_insulin_units, 9.99)
+        iob = app.getString(InterfacesR.string.format_insulin_units, -9.99)
         cob = app.getString(InterfacesR.string.format_carbs, 100)
+        cobWithFuture = app.getString(CoreUiR.string.cob_with_future_carbs, cob, 99)
         note = app.getString(CoreUiR.string.carbs_required_amount, cob)
+        // As a tester saw it broken, on 2026-12-04
+        smallNegativeIob = app.getString(InterfacesR.string.format_insulin_units, -0.05)
     }
 
     /** A phone: BG and the text at their normal size. */
@@ -94,7 +104,9 @@ class CompactHeaderFitTest {
         var window by mutableStateOf(widths.first to 1f)
         var compact = false
         var slack = 0.dp
+        var fullWidths = emptyMap<String, Float>()
         compose.setContent {
+            val measurer = rememberTextMeasurer()
             val (headerWidth, fontScale) = window
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 screen.Content {
@@ -106,17 +118,23 @@ class CompactHeaderFitTest {
                     // BG and the three gaps at their least, see gapPositions
                     val beside = headerWidth.dp - bg + insets - headerMinGap() * GAP_WEIGHTS
                     slack = beside - if (sideBySide) iobCobValuesWidth() * 2 + AapsSpacing.medium else iobCobValuesWidth()
+                    // As large as the header makes them where they fit
+                    val size = largestValueSize(beside, sideBySide)
+                    // How wide each value is at that size, with nothing around it
+                    val density = LocalDensity.current
+                    fullWidths = listOf(iob to iob, smallNegativeIob to smallNegativeIob, cob to cob, cobWithFuture to cob).associate { (text, main) ->
+                        text to lineWidth(measurer.measure(valueText(text, main, size, Color.Unspecified), size.value, density = density))
+                    }
                     Column(Modifier.requiredWidth(beside)) {
-                        // With the name COB and no extended carbs, and with the carbs asked for in its place and
-                        // extended carbs after the value: both have to fit
-                        for ((carbsReq, futureCarbs) in listOf(0 to 0, 100 to 99)) {
+                        // With the name COB and no extended carbs, with the carbs asked for in its place and
+                        // extended carbs after the value, and with a small negative IOB: all have to fit
+                        for ((iobText, carbsReq, futureCarbs) in listOf(Triple(iob, 0, 0), Triple(iob, 100, 99), Triple(smallNegativeIob, 0, 0))) {
                             IobCobValues(
-                                iobUiState = IobUiState(text = iob),
+                                iobUiState = IobUiState(text = iobText),
                                 cobUiState = CobUiState(text = cob, carbsReq = carbsReq, futureCarbs = futureCarbs),
                                 onIobClick = {},
                                 stacked = !sideBySide,
-                                // As large as the header makes them where they fit
-                                size = largestValueSize(beside, sideBySide)
+                                size = size
                             )
                         }
                     }
@@ -131,7 +149,7 @@ class CompactHeaderFitTest {
             for (headerWidth in widths) {
                 window = headerWidth to fontScale
                 compose.waitForIdle()
-                val misfits = misfitsBesideBg(note)
+                val misfits = misfitsBesideBg(note, fullWidths)
                 val fits = misfits.isEmpty()
                 if (!compact && !fits) problems += "$headerWidth dp, font $fontScale: beside BG, but the values do not fit: $misfits"
                 // Going under BG two pixels early is fine: the rule rounds the text up to whole pixels and adds
@@ -149,22 +167,38 @@ class CompactHeaderFitTest {
 
     /**
      * Every text in one line, except [note], the carbs asked for, which may wrap: but neither it nor anything
-     * else may break inside a word or between a number and its unit, see `textProblems`.
+     * else may break inside a word or between a number and its unit, see `textProblems`. Each value as wide
+     * as in [fullWidths], at the size the header chose: one that only fits drawn smaller does not fit. Told by
+     * its width, because the layout a test gets keeps the style as given, not the size it was drawn at.
      */
-    private fun misfitsBesideBg(note: String): List<String> =
+    private fun misfitsBesideBg(note: String, fullWidths: Map<String, Float>): List<String> =
         compose.textProblems("beside BG") +
             compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
                 .fetchSemanticsNodes()
                 .flatMap { node ->
                     val results = mutableListOf<TextLayoutResult>()
                     node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
-                    results.filter { it.lineCount > 1 && it.layoutInput.text.text != note }.map { "\"${it.layoutInput.text.text}\" takes ${it.lineCount} lines" } +
-                        // A word too long for its two lines is cut at the end, "100 g / require", which is not
-                        // reported as more lines than allowed
-                        results.filter { it.getLineEnd(it.lineCount - 1) < it.layoutInput.text.text.length }.map { "\"${it.layoutInput.text.text}\" is cut at the end" }
+                    results.mapNotNull { result ->
+                        val text = result.layoutInput.text.text
+                        val full = fullWidths[text]
+                        when {
+                            result.lineCount > 1 && text != note                           -> "\"$text\" takes ${result.lineCount} lines"
+                            // A word too long for its two lines is cut at the end, "100 g / require", which is not
+                            // reported as more lines than allowed
+                            result.getLineEnd(result.lineCount - 1) < text.length          -> "\"$text\" is cut at the end"
+                            full != null && lineWidth(result) < full - SHRUNK_TOLERANCE_PX -> "\"$text\" is drawn smaller: ${lineWidth(result)} px wide, not $full px"
+                            else                                                           -> null
+                        }
+                    }
                 }
 
+    /** The width of the first line's text, not of the box it is centred in. */
+    private fun lineWidth(result: TextLayoutResult): Float = result.getLineRight(0) - result.getLineLeft(0)
+
     private companion object {
+
+        /** A smaller number by one step is a few pixels narrower; less than this is rounding. */
+        const val SHRUNK_TOLERANCE_PX = 0.5f
 
         /** From a small font to the largest, 2.0 on Samsung and from Android 14 */
         val FONT_SCALES = listOf(0.8f, 1f, 1.15f, 1.3f, 1.5f, 1.7f, 2f)

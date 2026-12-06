@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +35,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.ui.CoreUiStrings
@@ -40,6 +44,7 @@ import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.navigation.color
 import app.aaps.core.ui.compose.navigation.icon
 import app.aaps.core.ui.compose.stringResource
+import kotlin.math.ceil
 import kotlin.math.max
 
 /**
@@ -181,9 +186,12 @@ internal fun iobCobValuesWidth(size: ValueTextSize = valueTextSizes().first()): 
     val density = LocalDensity.current
     return remember(measurer, size, noteStyle, iob, cob, cobWithFuture, note, iobLabel, cobLabel, density) {
         fun width(text: String, style: TextStyle) = measurer.measure(text, style, density = density).size.width
-        // As shown: the number big, the rest small. The colour does not change the width.
+        // As shown: the number big, the rest small. The colour does not change the width. The line itself, not
+        // the text's own width: with two sizes in one line that is a pixel or two more than the line needs,
+        // and the values would go under BG a few dp too early.
         fun valueWidth(text: String, main: String) =
-            measurer.measure(valueText(text, main, size, Color.Unspecified), size.value, density = density).size.width
+            measurer.measure(valueText(text, main, size, Color.Unspecified), size.value, density = density)
+                .let { ceil(it.getLineRight(0) - it.getLineLeft(0)).toInt() }
         // The longest word of the note, the narrowest it can be without breaking a word. Only measured, the
         // text shown is the whole string. A language without spaces keeps the whole line, on the safe side.
         val noteWord = note.split(' ').maxOf { width(it, noteStyle) }
@@ -233,12 +241,33 @@ internal fun largestValueSize(available: Dp, sideBySide: Boolean): ValueTextSize
 }
 
 /**
- * Wide but usual values: IOB above 10 U, COB above 100 g or extended carbs of 100 g and more may need the
- * layout under BG, as before.
+ * Wide but usual values: COB above 100 g or extended carbs of 100 g and more may need the layout under BG.
+ * IOB with its minus: a negative IOB is usual, after a time with less basal, and it must not get a smaller
+ * number than a positive one. IOB of 10 U or more gets a smaller number, see [BigValue].
  */
-private const val EXAMPLE_IOB = 9.99
+private const val EXAMPLE_IOB = -9.99
 private const val EXAMPLE_COB = 100
 private const val EXAMPLE_FUTURE_CARBS = 99
+
+/** How finely a value too wide for its place is made smaller. */
+private val VALUE_SIZE_STEP = 1.sp
+
+/**
+ * [max] whenever the text fits at it, else as large as fits from [min] up. [TextAutoSize.StepBased] alone can
+ * miss its top size: it counts the steps in pixels, and with some fonts (1.15) the last step falls a hair above
+ * [max] and is not tried, so a value that fits was drawn a step smaller.
+ */
+private data class FullSizeFirst(val min: TextUnit, val max: TextUnit) : TextAutoSize {
+
+    private val steps = TextAutoSize.StepBased(minFontSize = min, maxFontSize = max, stepSize = VALUE_SIZE_STEP)
+
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        val full = performLayout(constraints, text, max)
+        // As StepBased checks a text that is clipped, so both agree on what fits
+        if (!full.didOverflowWidth && !full.didOverflowHeight) return max
+        return with(steps) { getFontSize(constraints, text) }
+    }
+}
 
 /** How the carbs asked for are shown in the place of the COB name: the style, one or two lines, and how high. */
 @Immutable
@@ -333,11 +362,16 @@ private fun BigValue(
                     )
                 }
             }
+            // Always one line: the place is made for the usual values ([iobCobValuesWidth]), and a wider one,
+            // IOB above 10 U, gets a smaller number rather than its unit on a second line. Never smaller than
+            // the name.
             Text(
                 text = value,
                 style = size.value,
                 color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                autoSize = FullSizeFirst(min = size.name.fontSize, max = size.value.fontSize)
             )
         }
     }
