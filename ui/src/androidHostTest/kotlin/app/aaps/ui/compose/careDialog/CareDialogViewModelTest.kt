@@ -127,6 +127,33 @@ internal class CareDialogViewModelTest {
         assertThat(sut.uiState.value.eventTime).isEqualTo(NOW - 42 * MINUTE)
     }
 
+    @Test
+    fun `the profile adjustment is off, 80 percent for 8 hours, starting in 2 hours`() {
+        val state = sut.uiState.value
+        assertThat(state.profileSwitchEnabled).isFalse()
+        assertThat(state.profilePercentage).isEqualTo(80)
+        assertThat(state.profileDurationHours).isEqualTo(8)
+        assertThat(state.profileStartTime).isEqualTo(NOW + 2 * 60 * MINUTE)
+    }
+
+    @Test
+    fun `the profile start moves in minutes from now and stops at 0 and 23 hours`() {
+        sut.updateProfileStartOffset(3 * 60)
+        assertThat(sut.uiState.value.profileStartTime).isEqualTo(NOW + 3 * 60 * MINUTE)
+
+        sut.updateProfileStartOffset(-60)
+        assertThat(sut.uiState.value.profileStartOffsetMinutes).isEqualTo(0)
+
+        sut.updateProfileStartOffset(30 * 60)
+        assertThat(sut.uiState.value.profileStartOffsetMinutes).isEqualTo(23 * 60)
+    }
+
+    @Test
+    fun `a picked profile start sets the offset`() {
+        sut.updateProfileStartTime(NOW + 95 * MINUTE)
+        assertThat(sut.uiState.value.profileStartOffsetMinutes).isEqualTo(95)
+    }
+
     private companion object {
 
         const val NOW = 1_700_000_000_000L

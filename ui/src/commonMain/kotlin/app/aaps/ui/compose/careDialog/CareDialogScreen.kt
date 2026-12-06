@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -104,6 +105,8 @@ fun CareDialogScreen(
     var showConfirmation by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showProfileDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showProfileTimePicker by rememberSaveable { mutableStateOf(false) }
 
     // Confirmation dialog
     if (showConfirmation) {
@@ -136,6 +139,22 @@ fun CareDialogScreen(
         )
     }
 
+    // Pickers of the profile start
+    if (showProfileDatePicker) {
+        EventDatePicker(
+            eventTimeMillis = uiState.profileStartTime,
+            onEventTimeChanged = { viewModel.updateProfileStartTime(it) },
+            onDismiss = { showProfileDatePicker = false }
+        )
+    }
+    if (showProfileTimePicker) {
+        EventTimePicker(
+            eventTimeMillis = uiState.profileStartTime,
+            onEventTimeChanged = { viewModel.updateProfileStartTime(it) },
+            onDismiss = { showProfileTimePicker = false }
+        )
+    }
+
     CareDialogContent(
         uiState = uiState,
         eventType = uiState.eventType,
@@ -150,8 +169,36 @@ fun CareDialogScreen(
         onConfirmClick = { showConfirmation = true },
         onDateClick = { showDatePicker = true },
         onTimeClick = { showTimePicker = true },
-        onPickSiteLocation = onPickSiteLocation
+        onPickSiteLocation = onPickSiteLocation,
+        profileDateString = viewModel.dateUtil.dateString(uiState.profileStartTime),
+        profileTimeString = viewModel.dateUtil.timeString(uiState.profileStartTime),
+        onProfileSwitchEnabledChange = viewModel::updateProfileSwitchEnabled,
+        onProfilePercentageChange = viewModel::updateProfilePercentage,
+        onProfileDurationChange = viewModel::updateProfileDurationHours,
+        onProfileStartOffsetChange = viewModel::updateProfileStartOffset,
+        onProfileDateClick = { showProfileDatePicker = true },
+        onProfileTimeClick = { showProfileTimePicker = true }
     )
+}
+
+/** The switch that turns the profile adjustment of an exercise on. */
+@Composable
+private fun ProfileSwitchSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier
+    ) {
+        Text(
+            text = stringResource(UiStrings.profile_adjustment_label),
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
 }
 
 /**
@@ -172,7 +219,15 @@ internal fun CareDialogContent(
     onConfirmClick: () -> Unit,
     onDateClick: () -> Unit,
     onTimeClick: () -> Unit,
-    onPickSiteLocation: () -> Unit = {}
+    onPickSiteLocation: () -> Unit = {},
+    profileDateString: String = "",
+    profileTimeString: String = "",
+    onProfileSwitchEnabledChange: (Boolean) -> Unit = {},
+    onProfilePercentageChange: (Double) -> Unit = {},
+    onProfileDurationChange: (Double) -> Unit = {},
+    onProfileStartOffsetChange: (Int) -> Unit = {},
+    onProfileDateClick: () -> Unit = {},
+    onProfileTimeClick: () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -289,6 +344,54 @@ internal fun CareDialogContent(
                         },
                         modifier = itemModifier
                     )
+
+                    // Profile adjustment for the activity: off by default, the values only when it is on
+                    if (uiState.showProfileSwitchSection) {
+                        ProfileSwitchSwitchRow(
+                            checked = uiState.profileSwitchEnabled,
+                            onCheckedChange = onProfileSwitchEnabledChange,
+                            modifier = itemModifier
+                        )
+                        if (uiState.profileSwitchEnabled) {
+                            NumberInputRow(
+                                labelRef = CoreUiStrings.percentage_label,
+                                value = uiState.profilePercentage.toDouble(),
+                                onValueChange = onProfilePercentageChange,
+                                valueRange = Constants.CPP_PERCENTAGE_RANGE,
+                                step = 5.0,
+                                unitLabel = CoreUiStrings.units_percent,
+                                modifier = itemModifier
+                            )
+                            NumberInputRow(
+                                labelRef = CoreUiStrings.duration_label,
+                                value = uiState.profileDurationHours.toDouble(),
+                                onValueChange = onProfileDurationChange,
+                                valueRange = PROFILE_DURATION_RANGE_HOURS,
+                                step = 1.0,
+                                unitLabel = CoreUiStrings.units_hours,
+                                modifier = itemModifier
+                            )
+                            // Start from now in steps of one hour; the pickers set a time directly
+                            TimeOffsetRow(
+                                labelRef = UiStrings.profile_adjustment_start,
+                                offsetMinutes = uiState.profileStartOffsetMinutes,
+                                onOffsetChange = onProfileStartOffsetChange,
+                                resolvedTimeText = stringResource(CoreUiStrings.value_with_unit, profileDateString, profileTimeString),
+                                offsetRange = PROFILE_START_OFFSET_RANGE_MINUTES,
+                                offsetStep = 60,
+                                dateTimeContent = {
+                                    DateTimeSection(
+                                        dateString = profileDateString,
+                                        timeString = profileTimeString,
+                                        eventTimeChanged = uiState.profileStartOffsetMinutes != DEFAULT_PROFILE_START_OFFSET_MINUTES,
+                                        onDateClick = onProfileDateClick,
+                                        onTimeClick = onProfileTimeClick
+                                    )
+                                },
+                                modifier = itemModifier
+                            )
+                        }
+                    }
 
                     // Notes Section
                     if (uiState.showNotesSection) {
@@ -444,7 +547,7 @@ private fun DurationSection(
         value = duration,
         onValueChange = onDurationChange,
         valueRange = Constants.ACTION_DURATION,
-        step = 10.0,
+        step = 5.0,
         unitLabel = CoreUiStrings.units_min,
         expanded = expanded,
         onExpandedChange = { expanded = it },

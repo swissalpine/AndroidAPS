@@ -23,6 +23,12 @@ data class CareDialogUiState(
     val eventTimeOriginal: Long = 0L,
     val timeOffsetMinutes: Int = 0,
 
+    // Profile adjustment for an exercise (off by default). The start is an offset in minutes from the time the dialog opened.
+    val profileSwitchEnabled: Boolean = false,
+    val profilePercentage: Int = DEFAULT_PROFILE_PERCENTAGE,
+    val profileDurationHours: Int = DEFAULT_PROFILE_DURATION_HOURS,
+    val profileStartOffsetMinutes: Int = DEFAULT_PROFILE_START_OFFSET_MINUTES,
+
     // Config values
     val glucoseUnits: GlucoseUnit = GlucoseUnit.MGDL,
     val showNotesFromPreferences: Boolean = false,
@@ -38,6 +44,28 @@ data class CareDialogUiState(
 
 val CareDialogUiState.eventTimeChanged: Boolean
     get() = eventTime != eventTimeOriginal
+
+internal const val DEFAULT_PROFILE_PERCENTAGE = 80
+internal const val DEFAULT_PROFILE_DURATION_HOURS = 8
+internal const val DEFAULT_PROFILE_START_OFFSET_MINUTES = 2 * 60
+
+/** The profile starts from now up to 23 hours later: the master refuses a start more than 24 hours away. */
+internal val PROFILE_START_OFFSET_RANGE_MINUTES: IntRange = 0..23 * 60
+
+/** From one hour up to the 7 days a timed action may last. 0 would mean "until the next switch", which is not offered here. */
+internal val PROFILE_DURATION_RANGE_HOURS = 1.0..(7 * 24).toDouble()
+
+/** The profile adjustment is offered for an exercise only */
+val CareDialogUiState.showProfileSwitchSection: Boolean
+    get() = eventType == CareportalEventType.EXERCISE
+
+/** When the profile adjustment starts */
+val CareDialogUiState.profileStartTime: Long
+    get() = eventTimeOriginal + profileStartOffsetMinutes.toLong() * 60 * 1000
+
+/** The profile adjustment is made: offered, and switched on */
+val CareDialogUiState.profileSwitchActive: Boolean
+    get() = showProfileSwitchSection && profileSwitchEnabled
 
 /** BG section visible for BGCHECK, QUESTION, ANNOUNCEMENT */
 val CareDialogUiState.showBgSection: Boolean

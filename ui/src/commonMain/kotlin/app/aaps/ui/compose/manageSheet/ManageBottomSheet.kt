@@ -375,11 +375,11 @@ internal fun ManageBottomSheetContent(
             }
         }
 
-        // Section: Careportal (hidden in simple mode, collapsed by default). Its events now ride Client-Control
+        // Section: Careportal (hidden in simple mode, open by default). Its events now ride Client-Control
         // (Track B), so the section is also gated MASTER_OR_PAIRED_CLIENT — hidden on an unpaired client.
         val careportalAvailable = careportalElements.any { LocalClientRole.current.allows(it.role) }
         if (!isSimpleMode && showMutatingActions && careportalAvailable) {
-            var careportalExpanded by remember { mutableStateOf(false) }
+            var careportalExpanded by remember { mutableStateOf(true) }
             val careportalExpandRequester = rememberBringIntoViewOnExpand(careportalExpanded)
             HorizontalDivider(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
             CollapsibleSectionHeader(

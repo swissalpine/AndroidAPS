@@ -189,6 +189,8 @@
 
     <string name="reuse_profile_pct_hours">Reuse %1$d%% %2$dh</string>
     <string name="percentage_label">Percentage</string>
+    <string name="profile_adjustment_label">Profile adjustment</string>
+    <string name="profile_adjustment_start">Profile start</string>
 
     <!-- LoopDialog -->
     <string name="disconnectpump">Disconnect pump</string>

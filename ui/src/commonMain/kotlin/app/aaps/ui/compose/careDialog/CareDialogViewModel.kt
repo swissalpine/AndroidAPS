@@ -178,6 +178,28 @@ class CareDialogViewModel(
         }
     }
 
+    fun updateProfileSwitchEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(profileSwitchEnabled = enabled) }
+    }
+
+    fun updateProfilePercentage(value: Double) {
+        _uiState.update { it.copy(profilePercentage = value.toInt()) }
+    }
+
+    fun updateProfileDurationHours(value: Double) {
+        _uiState.update { it.copy(profileDurationHours = value.toInt()) }
+    }
+
+    /** The -/+ buttons of the profile start: minutes from the time the dialog opened. */
+    fun updateProfileStartOffset(minutes: Int) {
+        _uiState.update { it.copy(profileStartOffsetMinutes = minutes.coerceIn(PROFILE_START_OFFSET_RANGE_MINUTES)) }
+    }
+
+    /** The date and time pickers of the profile start. The offset follows, so the -/+ buttons go on from the picked time. */
+    fun updateProfileStartTime(timeMillis: Long) {
+        _uiState.update { it.copy(profileStartOffsetMinutes = ((timeMillis - it.eventTimeOriginal) / (1000 * 60)).toInt().coerceIn(PROFILE_START_OFFSET_RANGE_MINUTES)) }
+    }
+
     private var confirmedState: CareDialogUiState? = null
 
     fun buildConfirmationSummary(): List<ConfirmationLine> {
@@ -229,6 +251,21 @@ class CareDialogViewModel(
                 )
             }
 
+            if (state.profileSwitchActive) {
+                line(
+                    ConfirmationRole.PRIMARY,
+                    rh.gs(InterfacesStrings.confirmation_line, rh.gs(UiStrings.profile_adjustment_label), rh.gs(CoreUiStrings.formatPercent, state.profilePercentage.toDouble()))
+                )
+                line(
+                    ConfirmationRole.NORMAL,
+                    rh.gs(InterfacesStrings.confirmation_line, rh.gs(CoreUiStrings.duration_label), rh.gs(CoreUiStrings.format_hours_only, state.profileDurationHours))
+                )
+                line(
+                    ConfirmationRole.NORMAL,
+                    rh.gs(InterfacesStrings.confirmation_line, rh.gs(UiStrings.profile_adjustment_start), dateUtil.dateAndTimeString(state.profileStartTime))
+                )
+            }
+
             if (state.showSiteRotationSection && state.siteLocation != TE.Location.NONE) {
                 line(
                     ConfirmationRole.NORMAL,
@@ -262,10 +299,21 @@ class CareDialogViewModel(
             source = eventType.toSource()
         )
         val label = rh.gs(CoreUiStrings.careportal)
+        // The profile adjustment of an exercise rides the same batch. No profile name: the active profile is changed.
+        // An offset of 0 sends 0 = now, so the master's own clock is used.
+        val profileSwitch = if (state.profileSwitchActive) {
+            BatchAction.ProfileSwitch(
+                percentage = state.profilePercentage,
+                timeShiftHours = 0,
+                durationMinutes = state.profileDurationHours * 60,
+                timestamp = if (state.profileStartOffsetMinutes > 0) state.profileStartTime else 0L
+            )
+        } else null
+        val actions = listOfNotNull(action, profileSwitch)
 
         // appScope, not viewModelScope: the screen navigates back immediately after confirm.
         appScope.launch {
-            when (val prepared = batchExecutor.prepare(listOf(action), action.source, label)) {
+            when (val prepared = batchExecutor.prepare(actions, action.source, label)) {
                 is ActionProgress.Prepared -> {
                     val committed = batchExecutor.commit(prepared.id, action.source, label)
                     if (committed is ActionProgress.Rejected)
