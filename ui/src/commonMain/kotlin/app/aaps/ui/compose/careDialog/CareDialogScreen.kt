@@ -172,6 +172,10 @@ fun CareDialogScreen(
         onPickSiteLocation = onPickSiteLocation,
         profileDateString = viewModel.dateUtil.dateString(uiState.profileStartTime),
         profileTimeString = viewModel.dateUtil.timeString(uiState.profileStartTime),
+        profileStartText = viewModel.dateUtil.timeString(uiState.profileStartTime).let { time ->
+            if (viewModel.dateUtil.dayString(uiState.profileStartTime) == viewModel.dateUtil.dayString(viewModel.dateUtil.now())) time
+            else stringResource(CoreUiStrings.value_with_unit, viewModel.dateUtil.dayNameString(uiState.profileStartTime), time)
+        },
         onProfileSwitchEnabledChange = viewModel::updateProfileSwitchEnabled,
         onProfilePercentageChange = viewModel::updateProfilePercentage,
         onProfileDurationChange = viewModel::updateProfileDurationHours,
@@ -222,6 +226,7 @@ internal fun CareDialogContent(
     onPickSiteLocation: () -> Unit = {},
     profileDateString: String = "",
     profileTimeString: String = "",
+    profileStartText: String = "",
     onProfileSwitchEnabledChange: (Boolean) -> Unit = {},
     onProfilePercentageChange: (Double) -> Unit = {},
     onProfileDurationChange: (Double) -> Unit = {},
@@ -353,7 +358,7 @@ internal fun CareDialogContent(
                             modifier = itemModifier
                         )
                         if (uiState.profileSwitchEnabled) {
-                            NumberInputRow(
+                            ExpandableNumberInputRow(
                                 labelRef = CoreUiStrings.percentage_label,
                                 value = uiState.profilePercentage.toDouble(),
                                 onValueChange = onProfilePercentageChange,
@@ -362,7 +367,7 @@ internal fun CareDialogContent(
                                 unitLabel = CoreUiStrings.units_percent,
                                 modifier = itemModifier
                             )
-                            NumberInputRow(
+                            ExpandableNumberInputRow(
                                 labelRef = CoreUiStrings.duration_label,
                                 value = uiState.profileDurationHours.toDouble(),
                                 onValueChange = onProfileDurationChange,
@@ -376,7 +381,8 @@ internal fun CareDialogContent(
                                 labelRef = UiStrings.profile_adjustment_start,
                                 offsetMinutes = uiState.profileStartOffsetMinutes,
                                 onOffsetChange = onProfileStartOffsetChange,
-                                resolvedTimeText = stringResource(CoreUiStrings.value_with_unit, profileDateString, profileTimeString),
+                                // Short, so the buttons stay in the line: the time, with the day name when it is not today
+                                resolvedTimeText = profileStartText,
                                 offsetRange = PROFILE_START_OFFSET_RANGE_MINUTES,
                                 offsetStep = 60,
                                 dateTimeContent = {

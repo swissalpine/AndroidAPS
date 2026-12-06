@@ -47,6 +47,20 @@ Data is sent to external services when you use these features. Read the text in 
 - Carbs the loop asks for ("45 g required") are shown in the place of the COB name.
 - The values and the chips stay close together and in the middle beside BG, without empty
   lines. The height of the header does not change when a chip comes or goes.
+- In the first line of chips, the temp target is in the middle under IOB and the temp basal is
+  in the middle under COB. The chips are a little larger.
+
+## Exercise and profile
+- **Profile adjustment in the exercise dialog** (Careportal, off by default): when you enter an
+  exercise, you can also change the active profile. The switch is saved together with the
+  exercise, in one confirmation.
+  - Percentage: default 80 %, steps of 5 %.
+  - Duration: default 8 h, steps of 1 h.
+  - Start: default in 2 h from now, steps of 1 h, or enter a date and time directly (up to
+    23 h ahead).
+  - A profile switch that is already running is replaced.
+- The duration of an exercise changes in steps of 5 minutes.
+- The Careportal section in the manage sheet is open when you open the sheet.
 
 ## Other changes
 - Shorter time texts ("5m" instead of "5m ago") and other loop colors on Wear OS.
