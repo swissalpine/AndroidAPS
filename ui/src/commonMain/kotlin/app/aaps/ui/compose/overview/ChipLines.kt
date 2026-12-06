@@ -29,7 +29,9 @@ internal fun ChipLines(
     second: @Composable () -> Unit,
     third: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    first: (@Composable () -> Unit)? = null
+    first: (@Composable () -> Unit)? = null,
+    /** The gap between the two values over the chips. With it the first line has two columns, as they do. */
+    columnGap: Dp? = null
 ) {
     val lineHeight = AapsSpacing.chipHeight * LocalAapsScale.current
     Layout(contents = listOf(first ?: {}, second, third), modifier = modifier) { (firstParts, secondParts, thirdParts), constraints ->
@@ -61,7 +63,18 @@ internal fun ChipLines(
         layout(width, heights.sum() + space * (lines.size - 1).coerceAtLeast(0)) {
             // Placed in reading order, which a screen reader follows
             var y = 0
+            // Two columns as wide as those of the values over the chips, so each chip is under its value
+            val column = columnGap?.let { (width - it.roundToPx()) / 2 }
             lines.forEachIndexed { index, line ->
+                if (column != null && index == 0 && arrangement != ChipLinesArrangement.SECOND_DOWN && line.all { it.width <= column }) {
+                    // The temp basal is always in the right column, also when there is no temp target
+                    val columns = if (firstChip != null) listOf(0, width - column) else listOf(width - column)
+                    line.forEachIndexed { chipIndex, chip ->
+                        chip.place(columns[chipIndex] + (column - chip.width) / 2, y + (heights[index] - chip.height) / 2)
+                    }
+                    y += heights[index] + space
+                    return@forEachIndexed
+                }
                 var x = (width - line.sumOf { it.width } - space * (line.size - 1)) / 2
                 for (chip in line) {
                     chip.place(x, y + (heights[index] - chip.height) / 2)

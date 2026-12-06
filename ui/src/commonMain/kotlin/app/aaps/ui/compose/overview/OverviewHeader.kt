@@ -358,6 +358,8 @@ internal fun OverviewHeader(
                             chips = {
                                 ChipLines(
                                     gap = AapsSpacing.small,
+                                    // The gap IobCobValues has between IOB and COB: each chip under its value
+                                    columnGap = AapsSpacing.medium,
                                     first = tempTargetChip,
                                     second = tbrChip,
                                     third = sensitivityChip,

@@ -151,9 +151,9 @@ class ChipLinesTest {
     @Test
     fun theValuesAndOneLineOfChipsAreTogetherInTheMiddle() {
         setValuesOverLines(third = null)
-        // The place of two lines: 40 + 8 + 35 + 4 + 35 = 122; the content 40 + 8 + 35 = 83; (122 - 83) / 2 = 19.5
-        assertThat(height("whole")).isEqualTo(122.dp)
-        assertThat(top("values").value).isWithin(0.5f).of(19.5f)
+        // The place of two lines: 40 + 8 + 36 + 4 + 36 = 124; the content 40 + 8 + 36 = 84; (124 - 84) / 2 = 20
+        assertThat(height("whole")).isEqualTo(124.dp)
+        assertThat(top("values").value).isWithin(0.5f).of(20f)
         assertThat(top("second") - (top("values") + 40.dp)).isEqualTo(8.dp)
     }
 
@@ -161,10 +161,34 @@ class ChipLinesTest {
     @Test
     fun aSecondLineMovesTheWholeUpAndTheHeightStaysTheSame() {
         setValuesOverLines(third = 100.dp)
-        assertThat(height("whole")).isEqualTo(122.dp)
+        assertThat(height("whole")).isEqualTo(124.dp)
         assertThat(top("values")).isEqualTo(0.dp)
         assertThat(top("third") - top("second")).isEqualTo(CHIP + 4.dp)
     }
+
+    /** With a column gap each chip of the first line is in the middle of its half, as IOB and COB are over it. */
+    @Test
+    fun withAColumnGapEachChipIsInTheMiddleOfItsHalf() {
+        compose.setContent {
+            screen.Content {
+                Box(Modifier.testTag("lines")) {
+                    ChipLines(
+                        gap = 4.dp,
+                        columnGap = 8.dp,
+                        modifier = Modifier.width(200.dp),
+                        first = { Box(Modifier.size(60.dp, CHIP).testTag("first")) },
+                        second = { Box(Modifier.size(40.dp, CHIP).testTag("second")) },
+                        third = {}
+                    )
+                }
+            }
+        }
+        // Halves of 96 dp: the left from 0, the right from 104
+        assertThat(left("first").value).isWithin(0.5f).of(18f)
+        assertThat(left("second").value).isWithin(0.5f).of(132f)
+    }
+
+    private fun left(tag: String) = compose.onNodeWithTag(tag).getBoundsInRoot().left
 
     private fun setValuesOverLines(third: Dp?) {
         compose.setContent {
@@ -218,7 +242,7 @@ class ChipLinesTest {
         const val TOLERANCE_PX = 6.05f
 
         /** As high as a chip: AapsSpacing.chipHeight */
-        val CHIP = 35.dp
+        val CHIP = 36.dp
 
         /** Two lines of chips and the gap between them */
         val TWO_LINES = CHIP + 4.dp + CHIP
