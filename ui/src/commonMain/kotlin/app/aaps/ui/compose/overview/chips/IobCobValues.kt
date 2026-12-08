@@ -97,7 +97,7 @@ internal fun IobCobValues(
             label = cobLabel,
             icon = ElementType.COB.icon(),
             iconColor = ElementType.COB.color(),
-            value = valueText(cobUiState.fullText(), cobUiState.text, size, dimmed),
+            value = valueText(cobUiState.headerText(), cobUiState.text, size, dimmed),
             size = size,
             labelHeight = labelHeight,
             request = if (request != null && requestLook != null) request to requestLook else null,
@@ -130,15 +130,21 @@ internal fun IobCobValues(
 internal fun carbsRequiredText(carbsReq: Int): String? =
     if (carbsReq > 0) stringResource(CoreUiStrings.carbs_required_amount, stringResource(InterfacesStrings.format_carbs, carbsReq)) else null
 
-/** COB with the extended carbs still to come, "47 g (24)", or only "47 g" when there are none. */
+/** COB with the extended carbs still to come, short for the header, "47 g (24)", or only "47 g". */
 @Composable
-internal fun CobUiState.fullText(): String =
-    if (futureCarbs > 0) stringResource(CoreUiStrings.cob_with_future_carbs, text, futureCarbs) else text
+private fun CobUiState.headerText(): String =
+    if (futureCarbs > 0) stringResource(CoreUiStrings.cob_with_future_carbs_short, text, futureCarbs) else text
+
+/** COB with the extended carbs and their unit, "47 g (24 g)", for places with room, as the dialogs. */
+@Composable
+internal fun CobUiState.textWithFutureCarbs(): String =
+    if (futureCarbs > 0) stringResource(CoreUiStrings.cob_with_future_carbs, text, stringResource(InterfacesStrings.format_carbs, futureCarbs))
+    else text
 
 /** COB with the carbs asked for, in one line: "12 g 45 g required". For a description read aloud, as the graphs have. */
 @Composable
 internal fun CobUiState.spokenText(): String =
-    fullText().let { full -> carbsRequiredText(carbsReq)?.let { stringResource(CoreUiStrings.value_with_unit, full, it) } ?: full }
+    textWithFutureCarbs().let { full -> carbsRequiredText(carbsReq)?.let { stringResource(CoreUiStrings.value_with_unit, full, it) } ?: full }
 
 /**
  * A value with its number big and bold ([ValueTextSize.value]) and the rest - the unit, the extended carbs -
@@ -179,7 +185,7 @@ internal fun iobCobValuesWidth(size: ValueTextSize = valueTextSizes().first()): 
     val noteStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium)
     val iob = stringResource(InterfacesStrings.format_insulin_units, EXAMPLE_IOB)
     val cob = stringResource(InterfacesStrings.format_carbs, EXAMPLE_COB)
-    val cobWithFuture = stringResource(CoreUiStrings.cob_with_future_carbs, cob, EXAMPLE_FUTURE_CARBS)
+    val cobWithFuture = stringResource(CoreUiStrings.cob_with_future_carbs_short, cob, EXAMPLE_FUTURE_CARBS)
     val note = stringResource(CoreUiStrings.carbs_required_amount, cob)
     val iobLabel = stringResource(CoreUiStrings.iob)
     val cobLabel = stringResource(CoreUiStrings.cob)

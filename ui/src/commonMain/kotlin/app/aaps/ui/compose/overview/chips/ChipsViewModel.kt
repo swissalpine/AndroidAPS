@@ -18,6 +18,7 @@ import app.aaps.core.ui.CoreUiStrings
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +27,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @Stable
 @AssistedInject
@@ -70,11 +70,10 @@ class ChipsViewModel(
 
     val cobUiState: StateFlow<CobUiState> = iobCobTicker.combine(cache.cobGraphFlow) { _, _ ->
         val cobInfo = iobCobCalculator.getCobInfo("ChipsViewModel COB")
-        val displayCob = cobInfo.displayCob
-        // The extended carbs are kept apart, so the overview can show them smaller than the value
-        val cobText = displayCob?.let { rh.gs(InterfacesStrings.format_carbs, it.toInt()) }
+        // COB and the carbs for later apart: the overview shows them in two places
+        val cobText = cobInfo.displayCob?.let { rh.gs(InterfacesStrings.format_carbs, it.toInt()) }
             ?: rh.gs(CoreUiStrings.value_unavailable_short)
-        val futureCarbs = if (displayCob != null) cobInfo.futureCarbs.roundToInt() else 0
+        val futureCarbs = if (cobInfo.displayCob != null) cobInfo.futureCarbs.roundToInt() else 0
         var carbsReq = 0
 
         // Carbs the last loop run asked for, until carbs are eaten after that run: then the request is
@@ -86,7 +85,7 @@ class ChipsViewModel(
             if (lastCarbsTime < lastRun.lastAPSRun) carbsReq = constraintsProcessed.carbsReq
         }
 
-        CobUiState(text = cobText, carbsReq = carbsReq, cobValue = displayCob ?: 0.0, futureCarbs = futureCarbs)
+        CobUiState(text = cobText, futureCarbs = futureCarbs, carbsReq = carbsReq, cobValue = cobInfo.displayCob ?: 0.0)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -109,14 +108,11 @@ class ChipsViewModel(
         // Worked out in one place for the chip, its dialog and the watch - see SensitivityOverview
         val data = sensitivityOverview.build()
         return SensitivityUiState(
-            asText = data.asText,
-            isfFrom = data.isfFrom,
-            isfTo = data.isfTo,
-            isfStep = data.isfStep,
             dialogText = data.lines.joinToString("\n"),
             ratio = data.ratio,
             isEnabled = data.isEnabled,
-            hasData = data.hasData
+            hasData = data.hasData,
+            isVariableIsf = data.isVariableIsf
         )
     }
 

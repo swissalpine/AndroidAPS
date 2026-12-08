@@ -73,7 +73,7 @@ class CompactHeaderFitTest {
         // The values the rule is built on, formatted as the overview shows them
         iob = app.getString(InterfacesR.string.format_insulin_units, -9.99)
         cob = app.getString(InterfacesR.string.format_carbs, 100)
-        cobWithFuture = app.getString(CoreUiR.string.cob_with_future_carbs, cob, 99)
+        cobWithFuture = app.getString(CoreUiR.string.cob_with_future_carbs_short, cob, 99)
         note = app.getString(CoreUiR.string.carbs_required_amount, cob)
         // As a tester saw it broken, on 2026-12-04
         smallNegativeIob = app.getString(InterfacesR.string.format_insulin_units, -0.05)

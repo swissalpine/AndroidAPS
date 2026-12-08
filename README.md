@@ -40,15 +40,11 @@ Data is sent to external services when you use these features. Read the text in 
 - The top bar (menu, search, settings) hides after the start in every layout. Push up to hide
   it, pull down at the top to show it again. While it is hidden, the menu button is left of the
   profile pill.
-- IOB and COB stand side by side beside the BG circle, with the temp target, the temp basal and
-  the sensitivity under them. So there is no extra row under BG and the graph gets more room.
+- IOB and COB stand side by side beside the BG circle, with the chips under them: what the loop
+  does with insulin now, then the temp target and the sensitivity. The chips are a little larger.
 - The numbers are big, the units ("U", "g") are small. Extended carbs that are still to come
   are shown small and grey after COB: "47 g (24)".
 - Carbs the loop asks for ("45 g required") are shown in the place of the COB name.
-- The values and the chips stay close together and in the middle beside BG, without empty
-  lines. The height of the header does not change when a chip comes or goes.
-- In the first line of chips, the temp target is in the middle under IOB and the temp basal is
-  in the middle under COB. The chips are a little larger.
 
 ## Exercise and profile
 - **Profile adjustment in the exercise dialog** (Careportal, off by default): when you enter an
