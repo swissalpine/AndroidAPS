@@ -53,8 +53,9 @@ import kotlin.math.max
  * Each is its icon and name over the value: the number big, its unit and the extended carbs still to come
  * small, see [valueText]. When the loop asks for carbs, the amount takes the place of
  * the COB icon and name, in the carbs colour and as high as the name, so the two values stay on one line
- * and nothing moves, see [carbsRequestLook]. A screen reader reads each as one: "IOB, 1.20 U",
- * "COB: 12 g 45 g required". A tap on IOB opens its details.
+ * and nothing moves, see [carbsRequestLook]. When carbs absorbed slowly, so COB may be too high, "slow absorption"
+ * stands under the COB number. A screen reader reads each as one: "IOB, 1.20 U",
+ * "COB: 12 g slow absorption 45 g required". A tap on IOB opens its details.
  */
 @Composable
 internal fun IobCobValues(
@@ -74,8 +75,11 @@ internal fun IobCobValues(
     val nameHeight = remember(measurer, size, iobLabel, density) {
         with(density) { max(AapsSpacing.valueNameIconSize.roundToPx(), measurer.measure(iobLabel, size.name, density = density).size.height).toDp() }
     }
+    val valuesWidth = iobCobValuesWidth(size)
     val request = carbsRequiredText(cobUiState.carbsReq)
-    val requestLook = request?.let { carbsRequestLook(it, iobCobValuesWidth(size), nameHeight, size.name) }
+    val requestLook = request?.let { carbsRequestLook(it, valuesWidth, nameHeight, size.name) }
+    // Under the COB number, in the look of the carbs asked for
+    val caption = slowAbsorptionText(cobUiState.slowAbsorption)?.let { it to carbsRequestLook(it, valuesWidth, nameHeight, size.name) }
     // The same for both, so the values stay on one line
     val labelHeight = maxOf(nameHeight, requestLook?.height ?: nameHeight)
     val cobDescription = if (request != null) stringResource(InterfacesStrings.confirmation_line, cobLabel, cobUiState.spokenText()) else null
@@ -101,6 +105,7 @@ internal fun IobCobValues(
             size = size,
             labelHeight = labelHeight,
             request = if (request != null && requestLook != null) request to requestLook else null,
+            caption = caption,
             description = cobDescription,
             modifier = valueModifier
         )
@@ -135,16 +140,22 @@ internal fun carbsRequiredText(carbsReq: Int): String? =
 private fun CobUiState.headerText(): String =
     if (futureCarbs > 0) stringResource(CoreUiStrings.cob_with_future_carbs_short, text, futureCarbs) else text
 
+/** "slow absorption", or null when carbs do not absorb slowly. */
+@Composable
+internal fun slowAbsorptionText(slowAbsorption: Boolean): String? =
+    if (slowAbsorption) stringResource(CoreUiStrings.cob_slow_absorption) else null
+
 /** COB with the extended carbs and their unit, "47 g (24 g)", for places with room, as the dialogs. */
 @Composable
 internal fun CobUiState.textWithFutureCarbs(): String =
     if (futureCarbs > 0) stringResource(CoreUiStrings.cob_with_future_carbs, text, stringResource(InterfacesStrings.format_carbs, futureCarbs))
     else text
 
-/** COB with the carbs asked for, in one line: "12 g 45 g required". For a description read aloud, as the graphs have. */
+/** COB with the slow absorption and the carbs asked for, in one line: "12 g slow absorption 45 g required". For a description read aloud, as the graphs have. */
 @Composable
 internal fun CobUiState.spokenText(): String =
-    textWithFutureCarbs().let { full -> carbsRequiredText(carbsReq)?.let { stringResource(CoreUiStrings.value_with_unit, full, it) } ?: full }
+    listOfNotNull(slowAbsorptionText(slowAbsorption), carbsRequiredText(carbsReq))
+        .fold(textWithFutureCarbs()) { line, part -> stringResource(CoreUiStrings.value_with_unit, line, part) }
 
 /**
  * A value with its number big and bold ([ValueTextSize.value]) and the rest - the unit, the extended carbs -
@@ -187,10 +198,11 @@ internal fun iobCobValuesWidth(size: ValueTextSize = valueTextSizes().first()): 
     val cob = stringResource(InterfacesStrings.format_carbs, EXAMPLE_COB)
     val cobWithFuture = stringResource(CoreUiStrings.cob_with_future_carbs_short, cob, EXAMPLE_FUTURE_CARBS)
     val note = stringResource(CoreUiStrings.carbs_required_amount, cob)
+    val slowNote = stringResource(CoreUiStrings.cob_slow_absorption)
     val iobLabel = stringResource(CoreUiStrings.iob)
     val cobLabel = stringResource(CoreUiStrings.cob)
     val density = LocalDensity.current
-    return remember(measurer, size, noteStyle, iob, cob, cobWithFuture, note, iobLabel, cobLabel, density) {
+    return remember(measurer, size, noteStyle, iob, cob, cobWithFuture, note, slowNote, iobLabel, cobLabel, density) {
         fun width(text: String, style: TextStyle) = measurer.measure(text, style, density = density).size.width
         // As shown: the number big, the rest small. The colour does not change the width. The line itself, not
         // the text's own width: with two sizes in one line that is a pixel or two more than the line needs,
@@ -200,7 +212,7 @@ internal fun iobCobValuesWidth(size: ValueTextSize = valueTextSizes().first()): 
                 .let { ceil(it.getLineRight(0) - it.getLineLeft(0)).toInt() }
         // The longest word of the note, the narrowest it can be without breaking a word. Only measured, the
         // text shown is the whole string. A language without spaces keeps the whole line, on the safe side.
-        val noteWord = note.split(' ').maxOf { width(it, noteStyle) }
+        val noteWord = (note.split(' ') + slowNote.split(' ')).maxOf { width(it, noteStyle) }
         val widest = maxOf(
             valueWidth(iob, iob),
             valueWidth(cobWithFuture, cob),
@@ -329,6 +341,7 @@ private fun BigValue(
     labelHeight: Dp,
     modifier: Modifier,
     request: Pair<String, RequestLook>? = null,
+    caption: Pair<String, RequestLook>? = null,
     description: String? = null,
     onClick: (() -> Unit)? = null
 ) {
@@ -379,6 +392,15 @@ private fun BigValue(
                 maxLines = 1,
                 autoSize = FullSizeFirst(min = size.name.fontSize, max = size.value.fontSize)
             )
+            caption?.let { (text, look) ->
+                Text(
+                    text = text,
+                    style = look.style,
+                    color = ElementType.COB.color(),
+                    textAlign = TextAlign.Center,
+                    maxLines = look.maxLines
+                )
+            }
         }
     }
     val shape = MaterialTheme.shapes.medium

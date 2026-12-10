@@ -80,6 +80,7 @@ class DataSyncSelectorV3(
 
     override fun queueSize(): Long = queueCounter.size()
 
+    /** The master uploads every BG, except when Nightscout is its BG source: then the BG came from there. */
     val bgUploadEnabled @OpenForTesting get() = preferences.get(BooleanKey.BgSourceUploadToNs) && activePlugin.activeBgSource !is NSClientSource
 
     override suspend fun doUpload() {
@@ -87,8 +88,8 @@ class DataSyncSelectorV3(
         // A client uploads nothing. Everything it does goes to the master through the settings collection, and the
         // master writes the records. What is left on a client stays on the phone: a note like "AndroidAPS started",
         // or a change it would only send back (a record from NS shortened or removed here). Its NS token may also
-        // be allowed to write to settings only.
-        if (!config.AAPSCLIENT && preferences.get(BooleanKey.NsClientUploadData) && !isPaused) {
+        // be allowed to write to settings only. A master always uploads, unless the user paused the sync.
+        if (!config.AAPSCLIENT && !isPaused) {
             queueCounter.bolusesRemaining = (persistenceLayer.getLastBolusId() ?: 0L) - preferences.get(NsclientLongKey.BolusLastSyncedId)
             queueCounter.carbsRemaining = (persistenceLayer.getLastCarbsId() ?: 0L) - preferences.get(NsclientLongKey.CarbsLastSyncedId)
             queueCounter.bcrRemaining = (persistenceLayer.getLastBolusCalculatorResultId() ?: 0L) - preferences.get(NsclientLongKey.BolusCalculatorLastSyncedId)

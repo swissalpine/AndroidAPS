@@ -69,7 +69,7 @@ class AdvisorSummaryBuilderTest {
         targetBlocks = listOf(TargetBlock(day, 100.0, 100.0)),
         glucoseUnit = unit,
         originalProfileName = "test", originalCustomizedName = "test",
-        originalTimeshift = 0L, originalPercentage = percentage, originalDuration = 0L, originalEnd = 0L,
+        originalTimeshift = 0L, originalPercentage = percentage,
         iCfg = ICfg("test", 75, 5.0, 1.0), utcOffset = 0L
     )
 

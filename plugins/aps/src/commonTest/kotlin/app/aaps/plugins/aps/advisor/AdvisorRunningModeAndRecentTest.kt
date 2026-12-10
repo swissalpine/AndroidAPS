@@ -49,7 +49,7 @@ class AdvisorRunningModeAndRecentTest {
         targetBlocks = listOf(TargetBlock(day, 100.0, 100.0)),
         glucoseUnit = GlucoseUnit.MGDL,
         originalProfileName = "test", originalCustomizedName = "test",
-        originalTimeshift = 0L, originalPercentage = 100, originalDuration = 0L, originalEnd = 0L,
+        originalTimeshift = 0L, originalPercentage = 100,
         iCfg = ICfg("test", 75, 5.0, 1.0), utcOffset = 0L
     )
 
