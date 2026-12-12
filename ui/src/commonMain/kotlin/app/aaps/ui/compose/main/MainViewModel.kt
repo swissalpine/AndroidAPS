@@ -260,7 +260,6 @@ class MainViewModel(
             isProfileModified = chip.isProfileModified,
             profileProgress = chip.profileProgress,
             tempTargetText = chip.tempTargetText,
-            tempTargetShortText = chip.tempTargetShortText,
             tempTargetState = chip.tempTargetState,
             tempTargetProgress = chip.tempTargetProgress,
             tempTargetReason = chip.tempTargetReason,
@@ -355,8 +354,6 @@ class MainViewModel(
                 ttData.targetRangeText
             }
         } else ""
-        // Only the target, for a tight chip line: the chip's shade still shows the time left
-        val ttShortText = if (ttData != null && !ttExpired) ttData.targetRangeText else ""
 
         // Profile progress and display text
         val profileProgress = if (profileData != null && profileData.duration > 0 && !profileExpired) {
@@ -388,7 +385,6 @@ class MainViewModel(
             isProfileModified = profileData?.isModified ?: false,
             profileProgress = profileProgress,
             tempTargetText = ttText,
-            tempTargetShortText = ttShortText,
             tempTargetState = if (ttExpired) TempTargetChipState.None
             else ttData?.state?.toChipState() ?: TempTargetChipState.None,
             tempTargetProgress = ttProgress,
@@ -993,7 +989,6 @@ private data class ChipState(
     val isProfileModified: Boolean = false,
     val profileProgress: Float = 0f,
     val tempTargetText: String = "",
-    val tempTargetShortText: String = "",
     val tempTargetState: TempTargetChipState = TempTargetChipState.None,
     val tempTargetProgress: Float = 0f,
     val tempTargetReason: TT.Reason? = null,
