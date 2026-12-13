@@ -350,6 +350,18 @@ internal fun CareDialogContent(
                         modifier = itemModifier
                     )
 
+                    // Notes Section
+                    if (uiState.showNotesSection) {
+                        TextField(
+                            value = uiState.notes,
+                            onValueChange = onNotesChange,
+                            label = { Text(stringResource(CoreUiStrings.notes_label)) },
+                            modifier = itemModifier,
+                            singleLine = false,
+                            maxLines = 3
+                        )
+                    }
+
                     // Profile adjustment for the activity: off by default, the values only when it is on
                     if (uiState.showProfileSwitchSection) {
                         ProfileSwitchSwitchRow(
@@ -397,18 +409,6 @@ internal fun CareDialogContent(
                                 modifier = itemModifier
                             )
                         }
-                    }
-
-                    // Notes Section
-                    if (uiState.showNotesSection) {
-                        TextField(
-                            value = uiState.notes,
-                            onValueChange = onNotesChange,
-                            label = { Text(stringResource(CoreUiStrings.notes_label)) },
-                            modifier = itemModifier,
-                            singleLine = false,
-                            maxLines = 3
-                        )
                     }
                 }
             }
