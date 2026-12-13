@@ -289,7 +289,19 @@ class FoodSession(
 
     /** Shows the list of saved foods. The list is read again each time, so a change in the food management is seen. */
     fun openFavorites() {
-        _foodState.update { it.copy(step = FoodStep.FAVORITES, favoriteQuery = "", favoritesLoaded = false, favoriteError = null, failure = null) }
+        _foodState.update {
+            it.copy(
+                step = FoodStep.FAVORITES, favoriteQuery = "", favoriteCategory = null, favoriteSubCategory = null,
+                favoritesLoaded = false, favoriteError = null, failure = null
+            )
+        }
+        readFavorites()
+    }
+
+    /** Reads the saved foods, so the save of a meal can offer the categories that exist already. */
+    fun loadFavoriteCategories() = readFavorites()
+
+    private fun readFavorites() {
         foodJob = scope.launch {
             val foods = tryFood("Failed to read the saved foods") { persistenceLayer.getFoods() }
             _foodState.update {
@@ -309,6 +321,15 @@ class FoodSession(
 
     fun updateFavoriteQuery(value: String) {
         _foodState.update { it.copy(favoriteQuery = value) }
+    }
+
+    /** Filters the list by a category, or shows all with null. The subcategory belongs to the old category, so it goes. */
+    fun selectFavoriteCategory(category: String?) {
+        _foodState.update { it.copy(favoriteCategory = category, favoriteSubCategory = null) }
+    }
+
+    fun selectFavoriteSubCategory(subCategory: String?) {
+        _foodState.update { it.copy(favoriteSubCategory = subCategory) }
     }
 
     /**
@@ -352,7 +373,7 @@ class FoodSession(
      *
      * @param portionUnit the word for one portion, in the language of the person, for a meal without a known weight
      */
-    fun saveFavorite(name: String, category: String, portionUnit: String) {
+    fun saveFavorite(name: String, category: String, subCategory: String, portionUnit: String) {
         val state = _foodState.value
         val cleanName = name.trim().take(MAX_FAVORITE_NAME)
         if (state.step != FoodStep.RESULT || state.items.isEmpty() || cleanName.isEmpty()) return
@@ -361,6 +382,7 @@ class FoodSession(
         val food = FD(
             name = cleanName,
             category = category.trim().ifEmpty { null },
+            subCategory = subCategory.trim().ifEmpty { null },
             portion = if (weighed) state.items.sumOf { it.grams }.toDouble() else 1.0,
             unit = if (weighed) FoodFavorite.GRAMS else portionUnit,
             carbs = state.carbs,
@@ -439,7 +461,8 @@ private fun FD.toFavorite() = FoodFavorite(
     unit = unit,
     carbs = carbs,
     fat = fat ?: 0,
-    protein = protein ?: 0
+    protein = protein ?: 0,
+    subCategory = subCategory
 )
 
 /**

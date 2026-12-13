@@ -941,7 +941,7 @@ internal class WizardDialogViewModelTest {
         scanAndAdd("4006381333931", yogurt, 100, scanNext = true)
         scanAndAdd("5000112637922", bread, 50, scanNext = false)
 
-        sut.food.saveFavorite("  Breakfast  ", "", "portion")
+        sut.food.saveFavorite("  Breakfast  ", "", "", "portion")
         advanceUntilIdle()
 
         val captor = argumentCaptor<FD>()
@@ -967,7 +967,7 @@ internal class WizardDialogViewModelTest {
         sut.food.pickFavorite(sut.food.foodState.value.favorites.single())
         sut.food.addProduct(scanNext = false)
 
-        sut.food.saveFavorite("Croissant breakfast", "Breakfast", "portion")
+        sut.food.saveFavorite("Croissant breakfast", "Breakfast", " Bakery ", "portion")
         advanceUntilIdle()
 
         val captor = argumentCaptor<FD>()
@@ -975,6 +975,7 @@ internal class WizardDialogViewModelTest {
         assertThat(captor.firstValue.portion).isEqualTo(1.0)
         assertThat(captor.firstValue.unit).isEqualTo("portion")
         assertThat(captor.firstValue.category).isEqualTo("Breakfast")
+        assertThat(captor.firstValue.subCategory).isEqualTo("Bakery")
     }
 
     @Test
@@ -983,7 +984,7 @@ internal class WizardDialogViewModelTest {
         sut.food.openFood()
         sut.food.startBarcodeScan()
         scanAndAdd("4006381333931", yogurt, 100, scanNext = false)
-        sut.food.saveFavorite("Yogurt", "", "portion")
+        sut.food.saveFavorite("Yogurt", "", "", "portion")
         advanceUntilIdle()
         assertThat(sut.food.foodState.value.favoriteSave).isEqualTo(FavoriteSave.SAVED)
 
@@ -1111,6 +1112,35 @@ internal class WizardDialogViewModelTest {
 
         assertThat(state.shownFavorites.map { it.name }).containsExactly("Muesli")
         assertThat(state.copy(favoriteQuery = "  ").shownFavorites).hasSize(2)
+    }
+
+    @Test
+    fun `the list of saved foods is filtered by category and subcategory`() {
+        val state = WizardFoodState(
+            favorites = listOf(
+                FoodFavorite(1, "Muesli", "Breakfast", 200.0, "g", 60, 10, 16, "Cereals"),
+                FoodFavorite(2, "Croissant", "Breakfast", 1.0, "piece", 26, 12, 5, "Bakery"),
+                FoodFavorite(3, "Pizza", "Dinner", 1.0, "piece", 90, 30, 25)
+            )
+        )
+
+        assertThat(state.favoriteCategories).containsExactly("Breakfast", "Dinner").inOrder()
+        val breakfast = state.copy(favoriteCategory = "Breakfast")
+        assertThat(breakfast.shownFavorites.map { it.name }).containsExactly("Muesli", "Croissant")
+        assertThat(breakfast.copy(favoriteSubCategory = "Bakery").shownFavorites.map { it.name }).containsExactly("Croissant")
+        assertThat(breakfast.copy(favoriteQuery = "mue").shownFavorites.map { it.name }).containsExactly("Muesli")
+    }
+
+    @Test
+    fun `a filter for a category that no food has any more is not used`() {
+        val state = WizardFoodState(
+            favorites = listOf(FoodFavorite(3, "Pizza", "Dinner", 1.0, "piece", 90, 30, 25)),
+            favoriteCategory = "Breakfast",
+            favoriteSubCategory = "Bakery"
+        )
+
+        assertThat(state.activeFavoriteCategory).isNull()
+        assertThat(state.shownFavorites.map { it.name }).containsExactly("Pizza")
     }
 
     private companion object {

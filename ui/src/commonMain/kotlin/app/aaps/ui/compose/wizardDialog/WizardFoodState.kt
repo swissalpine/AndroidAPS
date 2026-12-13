@@ -57,7 +57,8 @@ data class FoodFavorite(
     val unit: String,
     val carbs: Int,
     val fat: Int,
-    val protein: Int
+    val protein: Int,
+    val subCategory: String? = null
 ) {
 
     /** The amount can be given in grams. Other units (pieces, ml, portions) are given in percent of one portion. */
@@ -95,6 +96,10 @@ data class WizardFoodState(
     /** The list was read from the database. Before that, an empty list does not mean "no saved foods". */
     val favoritesLoaded: Boolean = false,
     val favoriteQuery: String = "",
+    /** The category the list is filtered by, or null for all. */
+    val favoriteCategory: String? = null,
+    /** The subcategory inside [favoriteCategory], or null for all. */
+    val favoriteSubCategory: String? = null,
     val favoriteSave: FavoriteSave = FavoriteSave.NONE,
     /** Why the list of saved foods could not be read or a food could not be deleted. Null when there was no problem. */
     val favoriteError: FavoriteError? = null,
@@ -119,11 +124,36 @@ data class WizardFoodState(
 
     val canAnalyze: Boolean get() = description.isNotBlank() || photoCount > 0
 
-    /** The saved foods whose name or category contains the search text. */
+    /** The categories of the saved foods, to filter the list and to pick one when a meal is saved. */
+    val favoriteCategories: List<String>
+        get() = favorites.mapNotNull { it.category }.filter { it.isNotBlank() }.distinct().sorted()
+
+    /**
+     * The category filter that is in use. Null also when no food has the chosen category any more (the last one was
+     * deleted), so the list is not empty with no chip left to switch the filter off.
+     */
+    val activeFavoriteCategory: String?
+        get() = favoriteCategory?.takeIf { it in favoriteCategories }
+
+    /** The subcategory filter that is in use. Only inside a category, as in the food management. */
+    val activeFavoriteSubCategory: String?
+        get() = activeFavoriteCategory?.let { category -> favoriteSubCategory?.takeIf { it in subCategoriesOf(category) } }
+
+    /** The subcategories of the foods of [category], or of all foods when [category] is blank. */
+    fun subCategoriesOf(category: String): List<String> =
+        favorites.filter { category.isBlank() || it.category == category.trim() }
+            .mapNotNull { it.subCategory }.filter { it.isNotBlank() }.distinct().sorted()
+
+    /** The saved foods of the chosen category and subcategory whose name, category or subcategory contains the search text. */
     val shownFavorites: List<FoodFavorite>
         get() {
+            val category = activeFavoriteCategory
+            val subCategory = activeFavoriteSubCategory
             val query = favoriteQuery.trim()
-            if (query.isEmpty()) return favorites
-            return favorites.filter { it.name.contains(query, ignoreCase = true) || it.category?.contains(query, ignoreCase = true) == true }
+            return favorites.filter { food ->
+                (category == null || food.category == category) &&
+                    (subCategory == null || food.subCategory == subCategory) &&
+                    (query.isEmpty() || listOfNotNull(food.name, food.category, food.subCategory).any { it.contains(query, ignoreCase = true) })
+            }
         }
 }

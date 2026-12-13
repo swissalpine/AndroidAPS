@@ -3,6 +3,8 @@ package app.aaps.ui.compose.wizardDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +62,7 @@ import app.aaps.core.interfaces.food.isProductBarcode
 import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.CoreUiStrings
+import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.BarcodeScanner
 import app.aaps.core.ui.compose.dialogs.OkCancelDialog
 import app.aaps.core.ui.compose.FoodPhotoLauncher
@@ -97,9 +101,12 @@ internal class WizardFoodActions(
     val onFavorites: () -> Unit,
     val onFavoritesClose: () -> Unit,
     val onFavoriteQueryChange: (String) -> Unit,
+    val onFavoriteCategory: (String?) -> Unit,
+    val onFavoriteSubCategory: (String?) -> Unit,
     val onFavoritePick: (FoodFavorite) -> Unit,
     val onFavoriteDelete: (FoodFavorite) -> Unit,
-    val onFavoriteSave: (name: String, category: String, portionUnit: String) -> Unit,
+    val onFavoriteSaveStart: () -> Unit,
+    val onFavoriteSave: (name: String, category: String, subCategory: String, portionUnit: String) -> Unit,
     val onUse: () -> Unit,
     val onDismiss: () -> Unit
 )
@@ -146,8 +153,11 @@ internal fun FoodSheetHost(
             onFavorites = session::openFavorites,
             onFavoritesClose = session::closeFavorites,
             onFavoriteQueryChange = session::updateFavoriteQuery,
+            onFavoriteCategory = session::selectFavoriteCategory,
+            onFavoriteSubCategory = session::selectFavoriteSubCategory,
             onFavoritePick = session::pickFavorite,
             onFavoriteDelete = session::deleteFavorite,
+            onFavoriteSaveStart = session::loadFavoriteCategories,
             onFavoriteSave = session::saveFavorite,
             onUse = onUse,
             onDismiss = session::closeFood
@@ -390,6 +400,12 @@ private fun FoodFavorites(state: WizardFoodState, actions: WizardFoodActions) {
             color = MaterialTheme.colorScheme.error
         )
     }
+    val category = state.activeFavoriteCategory
+    ChoiceChips(state.favoriteCategories, category) { actions.onFavoriteCategory(if (category == it) null else it) }
+    if (category != null) {
+        val subCategory = state.activeFavoriteSubCategory
+        ChoiceChips(state.subCategoriesOf(category), subCategory) { actions.onFavoriteSubCategory(if (subCategory == it) null else it) }
+    }
     val shown = state.shownFavorites
     when {
         !state.favoritesLoaded -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
@@ -440,6 +456,25 @@ private fun FoodFavorites(state: WizardFoodState, actions: WizardFoodActions) {
             },
             onDismiss = { toDelete = null }
         )
+    }
+}
+
+/** A row of chips to pick one of [values]. Nothing is shown when there are none. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceChips(values: List<String>, selected: String?, onClick: (String) -> Unit) {
+    if (values.isEmpty()) return
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium)
+    ) {
+        values.forEach { value ->
+            FilterChip(
+                selected = selected == value,
+                onClick = { onClick(value) },
+                label = { Text(value) }
+            )
+        }
     }
 }
 
@@ -626,7 +661,10 @@ private fun FoodResult(state: WizardFoodState, maxCarbs: Int, actions: WizardFoo
 private fun FavoriteSaveRow(state: WizardFoodState, actions: WizardFoodActions) {
     var showDialog by rememberSaveable { mutableStateOf(false) }
     OutlinedButton(
-        onClick = { showDialog = true },
+        onClick = {
+            actions.onFavoriteSaveStart()
+            showDialog = true
+        },
         // Saved once: a second tap would save the same meal again.
         enabled = state.favoriteSave != FavoriteSave.SAVED,
         modifier = Modifier.fillMaxWidth()
@@ -649,13 +687,18 @@ private fun FavoriteSaveRow(state: WizardFoodState, actions: WizardFoodActions) 
         val proposal = state.note.ifBlank { state.items.joinToString(", ") { it.name } }
         var name by rememberSaveable { mutableStateOf(proposal) }
         var category by rememberSaveable { mutableStateOf("") }
+        var subCategory by rememberSaveable { mutableStateOf("") }
         val portionUnit = stringResource(UiStrings.wizard_food_favorite_portion_unit)
         AlertDialog(
             onDismissRequest = { showDialog = false },
             icon = { Icon(Icons.Filled.Star, contentDescription = null) },
             title = { Text(stringResource(UiStrings.wizard_food_save_favorite)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Scrolls, because many categories make the dialog higher than a small screen.
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     TextField(
                         value = name,
                         onValueChange = { name = it },
@@ -670,6 +713,16 @@ private fun FavoriteSaveRow(state: WizardFoodState, actions: WizardFoodActions) 
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    // A tap takes a category that exists already, so the same one is not typed in two ways.
+                    ChoiceChips(state.favoriteCategories, category) { category = if (category == it) "" else it }
+                    TextField(
+                        value = subCategory,
+                        onValueChange = { subCategory = it },
+                        label = { Text(stringResource(CoreUiStrings.subcategory)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    ChoiceChips(state.subCategoriesOf(category), subCategory) { subCategory = if (subCategory == it) "" else it }
                     Text(
                         text = stringResource(UiStrings.wizard_food_favorite_save_hint),
                         style = MaterialTheme.typography.bodySmall,
@@ -680,7 +733,7 @@ private fun FavoriteSaveRow(state: WizardFoodState, actions: WizardFoodActions) 
             confirmButton = {
                 TextButton(
                     onClick = {
-                        actions.onFavoriteSave(name, category, portionUnit)
+                        actions.onFavoriteSave(name, category, subCategory, portionUnit)
                         showDialog = false
                     },
                     enabled = name.isNotBlank()
