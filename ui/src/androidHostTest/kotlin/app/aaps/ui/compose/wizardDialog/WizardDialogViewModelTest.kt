@@ -113,6 +113,8 @@ internal class WizardDialogViewModelTest {
     @BeforeEach
     fun setUp() {
         MockitoAnnotations.openMocks(this)
+        // The part of the fat and protein energy that counts as extended carbs: the default of the setting.
+        whenever(preferences.get(IntKey.AdvisorECarbsPercent)).thenReturn(50)
         // init { viewModelScope.launch { initialize() } } is deferred by StandardTestDispatcher, so construction
         // touches no collaborators and the internal BolusWizard stays null; the pure state flips below don't need it.
         // The scheduler is shared with runTest below, so the first advanceUntilIdle() in a test body runs
@@ -332,7 +334,8 @@ internal class WizardDialogViewModelTest {
         assertThat(food.carbs).isEqualTo(30)
         assertThat(food.fat).isEqualTo(10)
         assertThat(food.protein).isEqualTo(11)
-        assertThat(food.eCarbs).isEqualTo(13)
+        // 9 * 10 + 4 * 11 = 134 kcal, half is 67 kcal: 7 g extended carbs.
+        assertThat(food.eCarbs).isEqualTo(7)
         assertThat(food.eCarbsDelayMinutes).isEqualTo(60)
         assertThat(food.eCarbsDurationHours).isEqualTo(3)
     }
@@ -469,6 +472,45 @@ internal class WizardDialogViewModelTest {
         sut.food.updateFoodECarbs(0)
         assertThat(sut.food.foodState.value.eCarbsDelayMinutes).isEqualTo(0)
         assertThat(sut.food.foodState.value.eCarbsDurationHours).isEqualTo(0)
+    }
+
+    @Test
+    fun `the duration follows the extended carbs that the person gives, the delay stays`() = runTest(mainDispatcher.scheduler) {
+        whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
+        sut.food.openFood()
+        sut.food.updateFoodDescription("pasta")
+        sut.food.analyzeFood()
+        advanceUntilIdle()
+        sut.food.updateFoodECarbsDelay(90)
+
+        sut.food.updateFoodECarbs(25)
+        assertThat(sut.food.foodState.value.eCarbsDurationHours).isEqualTo(4)
+        sut.food.updateFoodECarbs(35)
+        assertThat(sut.food.foodState.value.eCarbsDurationHours).isEqualTo(5)
+        sut.food.updateFoodECarbs(60)
+        assertThat(sut.food.foodState.value.eCarbsDurationHours).isEqualTo(8)
+        sut.food.updateFoodECarbs(8)
+        assertThat(sut.food.foodState.value.eCarbsDurationHours).isEqualTo(3)
+        assertThat(sut.food.foodState.value.eCarbsDelayMinutes).isEqualTo(90)
+
+        // A duration that is set after the grams is kept.
+        sut.food.updateFoodECarbsDuration(6)
+        assertThat(sut.food.foodState.value.eCarbsDurationHours).isEqualTo(6)
+    }
+
+    @Test
+    fun `extended carbs that start from zero get the default delay`() = runTest(mainDispatcher.scheduler) {
+        whenever(foodAnalyzer.analyze(any(), any())).thenReturn(FoodAnalysisResult.Success(pastaAnalysis))
+        sut.food.openFood()
+        sut.food.updateFoodDescription("pasta")
+        sut.food.analyzeFood()
+        advanceUntilIdle()
+        sut.food.updateFoodECarbs(0)
+
+        sut.food.updateFoodECarbs(20)
+
+        assertThat(sut.food.foodState.value.eCarbsDelayMinutes).isEqualTo(60)
+        assertThat(sut.food.foodState.value.eCarbsDurationHours).isEqualTo(4)
     }
 
     @Test
@@ -749,8 +791,8 @@ internal class WizardDialogViewModelTest {
         assertThat(food.carbs).isEqualTo(49) // 4 + 45
         assertThat(food.fat).isEqualTo(14)
         assertThat(food.protein).isEqualTo(16)
-        // 190 kcal of fat and protein: the fixed rule, one unit.
-        assertThat(food.eCarbs).isEqualTo(19)
+        // 190 kcal of fat and protein, half is 95 kcal: the fixed rule, less than one unit.
+        assertThat(food.eCarbs).isEqualTo(10)
         assertThat(food.eCarbsDelayMinutes).isEqualTo(60)
         assertThat(food.eCarbsDurationHours).isEqualTo(3)
         assertThat(food.note).isEqualTo("Yogurt natural, Pasta, tomato sauce")
@@ -1038,9 +1080,26 @@ internal class WizardDialogViewModelTest {
         assertThat(food.carbs).isEqualTo(52)
         assertThat(food.fat).isEqualTo(24)
         assertThat(food.protein).isEqualTo(10)
-        // 9 * 24 + 4 * 10 = 256 kcal: 26 g extended carbs over 4 hours.
-        assertThat(food.eCarbs).isEqualTo(26)
-        assertThat(food.eCarbsDurationHours).isEqualTo(4)
+        // 9 * 24 + 4 * 10 = 256 kcal, half is 128 kcal: 13 g extended carbs over 3 hours.
+        assertThat(food.eCarbs).isEqualTo(13)
+        assertThat(food.eCarbsDurationHours).isEqualTo(3)
+    }
+
+    @Test
+    fun `the effective percent of the extended carbs follows the number, also when it is changed by hand`() {
+        // 44 g fat and 27 g protein are 504 kcal. The full Warsaw method gives 50 g.
+        val meal = WizardFoodState(fat = 44, protein = 27, eCarbs = 25)
+
+        assertThat(meal.eCarbsEffectivePercent).isEqualTo(50)
+        assertThat(meal.copy(eCarbs = 40).eCarbsEffectivePercent).isEqualTo(79)
+        assertThat(meal.copy(eCarbs = 50).eCarbsEffectivePercent).isEqualTo(99)
+        assertThat(meal.copy(eCarbs = 0).eCarbsEffectivePercent).isEqualTo(0)
+    }
+
+    @Test
+    fun `there is no effective percent when there is too little fat and protein`() {
+        assertThat(WizardFoodState(fat = 5, protein = 5, eCarbs = 0).eCarbsEffectivePercent).isNull()
+        assertThat(WizardFoodState().eCarbsEffectivePercent).isNull()
     }
 
     @Test

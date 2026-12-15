@@ -394,6 +394,8 @@
     <string name="advisor_api_key_summary">Your own key from the Anthropic Console. It is kept on this phone. Every analysis costs a small amount on your Anthropic account.</string>
     <string name="pref_advisor_days_title">Days to analyse</string>
     <string name="advisor_days_summary">Default: 14</string>
+    <string name="pref_advisor_ecarbs_percent_title">Extended carbs for fat and protein</string>
+    <string name="advisor_ecarbs_percent_summary">How much of the energy of fat and protein is counted as extended carbs in the food sheet. 100% is the full Warsaw method, which is often too much. The duration follows. 0% gives no extended carbs. Default: 50%</string>
     <string name="pref_advisor_language_title">Language of AI answers</string>
     <string name="advisor_language_same_as_aaps">Same as AAPS</string>
 

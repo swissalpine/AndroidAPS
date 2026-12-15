@@ -81,6 +81,7 @@ class AiAdvisorPlugin(
             BooleanKey.AdvisorSendNotes,
             StringKey.AdvisorApiKey,
             IntKey.AdvisorDays,
+            IntKey.AdvisorECarbsPercent,
             StringKey.AdvisorLanguage
         ),
         icon = pluginDescription.icon

@@ -452,6 +452,7 @@ enum class IntKey(
     ApsKetoacidosisProtectionBasal(key = "ketoacidosis_protection_basal", defaultValue = 20, min = 10, max = 40, title = KeysStrings.pref_ketoacidosis_protection_basal_title, summary = KeysStrings.ketoacidosis_protection_basal_summary, dependency = BooleanKey.ApsKetoacidosisProtection),
     // AI advisor
     AdvisorDays(key = "advisor_days", defaultValue = 14, min = 7, max = 28, title = KeysStrings.pref_advisor_days_title, summary = KeysStrings.advisor_days_summary),
+    AdvisorECarbsPercent(key = "advisor_ecarbs_percent", defaultValue = 50, min = 0, max = 100, title = KeysStrings.pref_advisor_ecarbs_percent_title, summary = KeysStrings.advisor_ecarbs_percent_summary, unitType = UnitType.PERCENT),
 
     ;
 

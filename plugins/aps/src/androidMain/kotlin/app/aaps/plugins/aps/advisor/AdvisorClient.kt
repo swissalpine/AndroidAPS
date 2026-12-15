@@ -48,9 +48,9 @@ class AdvisorClient(
     }
 
     /** Sends the request of a food estimate (see [FoodPrompt.requestBody]). */
-    suspend fun food(requestBody: String, apiKey: String): FoodAnalysisResult = try {
+    suspend fun food(requestBody: String, apiKey: String, eCarbsPercent: Int): FoodAnalysisResult = try {
         val response = post(requestBody, apiKey)
-        AdvisorResponseParser.parseFood(response.status.value, response.bodyAsText())
+        AdvisorResponseParser.parseFood(response.status.value, response.bodyAsText(), eCarbsPercent)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

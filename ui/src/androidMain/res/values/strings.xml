@@ -417,6 +417,7 @@
     <string name="wizard_food_fat" comment="%1$d = fat of the meal in grams. Example: Fat: 20 g">Fat: %1$d g</string>
     <string name="wizard_food_protein" comment="%1$d = protein of the meal in grams. Example: Protein: 15 g">Protein: %1$d g</string>
     <string name="wizard_food_ecarbs">Extra carbs for fat and protein</string>
+    <string name="wizard_food_ecarbs_percent" comment="%1$d = percent of the energy of fat and protein that the extra carbs cover now. Example: The extra carbs cover 50% of the energy of fat and protein.">The extra carbs cover %1$d%% of the energy of fat and protein. The start value is a setting of the AI advisor.</string>
     <string name="wizard_food_ecarbs_delay">Start after</string>
     <string name="wizard_food_note">Note</string>
     <string name="wizard_food_use">Use in wizard</string>

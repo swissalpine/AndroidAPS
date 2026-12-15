@@ -622,6 +622,13 @@ private fun FoodResult(state: WizardFoodState, maxCarbs: Int, actions: WizardFoo
         step = 1.0,
         unitLabel = TextRef.Literal("g")
     )
+    state.eCarbsEffectivePercent?.let { percent ->
+        Text(
+            text = stringResource(UiStrings.wizard_food_ecarbs_percent, percent),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
     if (state.eCarbs > 0) {
         NumberInputRow(
             labelRef = UiStrings.wizard_food_ecarbs_delay,

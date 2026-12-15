@@ -43,6 +43,8 @@ private const val KJ_PER_KCAL = 4.184
  * does with the numbers after the person confirmed them.
  *
  * @param scope the scope of the dialog's view model
+ * @param eCarbsPercent the part of the fat and protein energy that counts as extended carbs (a setting of the person),
+ * see [FoodRules.extendedCarbs]. It is read each time the extended carbs are made
  * @param maxCarbs the carbs limit of the dialog
  */
 class FoodSession(
@@ -51,6 +53,7 @@ class FoodSession(
     private val foodProductLookup: FoodProductLookup,
     private val persistenceLayer: PersistenceLayer,
     private val aapsLogger: AAPSLogger,
+    private val eCarbsPercent: () -> Int,
     private val maxCarbs: () -> Int
 ) {
 
@@ -150,7 +153,7 @@ class FoodSession(
     ): WizardFoodState {
         val newFat = (fat + fatChange).coerceIn(0, FoodAnalysisChecks.MAX_FAT_PROTEIN)
         val newProtein = (protein + proteinChange).coerceIn(0, FoodAnalysisChecks.MAX_FAT_PROTEIN)
-        val extra = FoodRules.extendedCarbs(newFat, newProtein)
+        val extra = FoodRules.extendedCarbs(newFat, newProtein, eCarbsPercent())
         return copy(
             items = items,
             baseItems = baseItems,
@@ -260,7 +263,7 @@ class FoodSession(
         val food = _foodState.value
         val product = food.product ?: return
         if (food.step != FoodStep.PRODUCT) return
-        val a = product.analysisFor(food.productGrams)
+        val a = product.analysisFor(food.productGrams, eCarbsPercent())
         // A saved food without a weight: the amount is a percent of one portion, not a weight. The food has no weight to change.
         val items = if (food.productSource == ProductSource.FAVORITE_PORTION) a.items.map { it.copy(grams = 0) } else a.items
         // A saved food is not scanned, so there is no camera for the next one.
@@ -429,13 +432,22 @@ class FoodSession(
 
     fun updateFoodCarbs(value: Int) = _foodState.update { it.copy(carbs = value.coerceIn(0, maxOf(maxCarbs(), 0)), favoriteSave = FavoriteSave.NONE) }
 
+    /**
+     * The person gives the extended carbs by hand. The duration follows the grams with the rule of [FoodRules.durationHoursFor],
+     * so a duration that the person set before is replaced. To keep a duration of their own, they change it after the grams.
+     * The delay does not depend on the grams. It stays, and when the extended carbs start from zero it is the default.
+     */
     fun updateFoodECarbs(value: Int) = _foodState.update {
         val grams = value.coerceIn(0, FoodAnalysisChecks.MAX_CARBS)
         // Extended carbs need a duration of at least one hour. Without them there is no delay and no duration.
         it.copy(
             eCarbs = grams,
-            eCarbsDelayMinutes = if (grams == 0) 0 else it.eCarbsDelayMinutes,
-            eCarbsDurationHours = if (grams == 0) 0 else it.eCarbsDurationHours.coerceAtLeast(1)
+            eCarbsDelayMinutes = when {
+                grams == 0     -> 0
+                it.eCarbs == 0 -> FoodRules.DELAY_MINUTES
+                else           -> it.eCarbsDelayMinutes
+            },
+            eCarbsDurationHours = if (grams == 0) 0 else FoodRules.durationHoursFor(grams)
         )
     }
 

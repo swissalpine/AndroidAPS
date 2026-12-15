@@ -57,10 +57,9 @@ object FoodPrompt {
           that is covered, a sauce, or a weight that you can only guess from the picture.
         - "carbs" is the sum of the carbs of all items, in whole grams. The app adds up the items again, so the items must be right.
         - "fat" and "protein" are the sums of the items in whole grams.
-        - "ecarbs" are extra carbs for the slow effect of fat and protein (the Warsaw method: 1 fat-protein unit is 100 kcal
-          and counts as 10 g carbs). Use (9 * fat + 4 * protein) / 10 grams, rounded. Use 0 when fat and protein together are
-          less than 20 g. Give a delay in minutes (usually 60 to 120) and a duration in hours (usually 2 to 6, longer for more
-          fat). When "ecarbs" is 0, delay and duration are 0 too.
+        - Do not calculate extra carbs for fat and protein. The app does this from the fat and protein of the items.
+        - Fat is often too high in an estimate. Count butter, oil and spreads only as much as you can see or read, and when you
+          are between two amounts, take the lower one.
         - If the meal is very uncertain, for example no weight in the text and no clear size reference in the photo, set
           confidence to "low". Do not set "high" for a weight that you only see on a photo.
         - "note" is a short list of the foods for a diary, for example "Pasta, tomato sauce". At most 60 characters.
@@ -150,16 +149,13 @@ object FoodPrompt {
             putJsonObject("carbs") { put("type", "integer") }
             putJsonObject("fat") { put("type", "integer") }
             putJsonObject("protein") { put("type", "integer") }
-            putJsonObject("ecarbs") { put("type", "integer") }
-            putJsonObject("ecarbs_delay_minutes") { put("type", "integer") }
-            putJsonObject("ecarbs_duration_hours") { put("type", "integer") }
             putJsonObject("confidence") { enum("low", "medium", "high") }
             putJsonObject("note") { put("type", "string") }
             putJsonObject("reasoning") { put("type", "string") }
         }
         put(
             "required",
-            strings("items", "carbs", "fat", "protein", "ecarbs", "ecarbs_delay_minutes", "ecarbs_duration_hours", "confidence", "note", "reasoning")
+            strings("items", "carbs", "fat", "protein", "confidence", "note", "reasoning")
         )
         put("additionalProperties", false)
     }

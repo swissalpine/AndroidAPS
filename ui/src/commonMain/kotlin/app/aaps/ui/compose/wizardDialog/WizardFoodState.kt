@@ -5,6 +5,8 @@ import app.aaps.core.interfaces.food.FoodAnalysisFailure
 import app.aaps.core.interfaces.food.FoodConfidence
 import app.aaps.core.interfaces.food.FoodItem
 import app.aaps.core.interfaces.food.FoodProduct
+import app.aaps.core.interfaces.food.FoodRules
+import kotlin.math.roundToInt
 
 /** The steps of the food dialog. */
 enum class FoodStep {
@@ -123,6 +125,18 @@ data class WizardFoodState(
 ) {
 
     val canAnalyze: Boolean get() = description.isNotBlank() || photoCount > 0
+
+    /**
+     * How much of the energy of the fat and protein the extended carbs cover now, in percent. It follows the number of
+     * extended carbs, also when the person changes it by hand. 100 is the full Warsaw method (10 g of carbs for 100 kcal).
+     * Null when there is too little fat and protein for extended carbs (see [FoodRules.MIN_FAT_PROTEIN_GRAMS]).
+     */
+    val eCarbsEffectivePercent: Int?
+        get() {
+            val kcal = 9 * fat + 4 * protein
+            if (fat + protein < FoodRules.MIN_FAT_PROTEIN_GRAMS || kcal <= 0) return null
+            return (eCarbs * 1000.0 / kcal).roundToInt()
+        }
 
     /** The categories of the saved foods, to filter the list and to pick one when a meal is saved. */
     val favoriteCategories: List<String>

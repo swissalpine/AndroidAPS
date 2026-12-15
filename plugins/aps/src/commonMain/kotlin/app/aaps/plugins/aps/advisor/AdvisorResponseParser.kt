@@ -32,7 +32,6 @@ object AdvisorResponseParser {
     private const val MAX_LIST = 8
     private const val MINUTES_PER_DAY = 1_440
     private const val MAX_FOOD_ITEMS = 15
-    private const val TOTALS_ROUNDING_GRAMS = 2
     private const val MAX_FOOD_NAME = 80
     private const val MAX_FOOD_GRAMS = 2_000
     private const val MAX_FOOD_NOTE = 60
@@ -68,8 +67,10 @@ object AdvisorResponseParser {
     /**
      * Reads the answer of a food estimate (see [FoodPrompt]). The numbers are limited in code, whatever the model wrote.
      * An answer without any food is a failure, so the person is not shown a proposal of zeros.
+     *
+     * @param eCarbsPercent the part of the fat and protein energy that counts as extended carbs, see [FoodRules.extendedCarbs]
      */
-    fun parseFood(status: Int, body: String): FoodAnalysisResult {
+    fun parseFood(status: Int, body: String, eCarbsPercent: Int): FoodAnalysisResult {
         val read = when (val result = read(status, body)) {
             is Read.Bad  -> return FoodAnalysisResult.Failure(
                 when (result.failure.kind) {
@@ -100,32 +101,18 @@ object AdvisorResponseParser {
         val fat = totalOf(items.sumOf { it.fat }, answer.int("fat"), FoodAnalysisChecks.MAX_FAT_PROTEIN)
         val protein = totalOf(items.sumOf { it.protein }, answer.int("protein"), FoodAnalysisChecks.MAX_FAT_PROTEIN)
         if (items.isEmpty() && carbs == 0 && fat == 0 && protein == 0) return FoodAnalysisResult.Failure(FoodAnalysisFailure.NO_FOOD)
-        // The extended carbs of the model were made from its own totals. When the sums are not the same numbers, they are made
-        // again from the sums with the fixed rule, so fat, protein and extended carbs always belong together.
-        // A difference of a few grams is only rounding of the items.
-        val modelFat = (answer.int("fat") ?: 0).coerceIn(0, FoodAnalysisChecks.MAX_FAT_PROTEIN)
-        val modelProtein = (answer.int("protein") ?: 0).coerceIn(0, FoodAnalysisChecks.MAX_FAT_PROTEIN)
-        val modelTotalsAgree = abs(fat - modelFat) <= TOTALS_ROUNDING_GRAMS && abs(protein - modelProtein) <= TOTALS_ROUNDING_GRAMS
-        val rule = FoodRules.extendedCarbs(fat, protein)
-        val eCarbs = if (modelTotalsAgree) (answer.int("ecarbs") ?: 0).coerceIn(0, FoodAnalysisChecks.MAX_CARBS) else rule.grams
+        // The extended carbs always come from the fixed rule and the sums, never from the model. So fat, protein and extended
+        // carbs always belong together.
+        val rule = FoodRules.extendedCarbs(fat, protein, eCarbsPercent)
         return FoodAnalysisResult.Success(
             FoodAnalysis(
                 items = items,
                 carbs = carbs,
                 fat = fat,
                 protein = protein,
-                eCarbs = eCarbs,
-                // Extended carbs need a duration of at least one hour. Without eCarbs there is no delay and no duration.
-                eCarbsDelayMinutes = when {
-                    eCarbs == 0         -> 0
-                    !modelTotalsAgree   -> rule.delayMinutes
-                    else                -> (answer.int("ecarbs_delay_minutes") ?: 0).coerceIn(0, FoodAnalysisChecks.MAX_DELAY_MINUTES)
-                },
-                eCarbsDurationHours = when {
-                    eCarbs == 0         -> 0
-                    !modelTotalsAgree   -> rule.durationHours.coerceIn(1, FoodAnalysisChecks.MAX_DURATION_HOURS)
-                    else                -> (answer.int("ecarbs_duration_hours") ?: 1).coerceIn(1, FoodAnalysisChecks.MAX_DURATION_HOURS)
-                },
+                eCarbs = rule.grams,
+                eCarbsDelayMinutes = rule.delayMinutes,
+                eCarbsDurationHours = rule.durationHours,
                 confidence = when (answer.string("confidence")) {
                     "high"   -> FoodConfidence.HIGH
                     "medium" -> FoodConfidence.MEDIUM

@@ -91,7 +91,10 @@ class CarbsDialogViewModel(
     val uiState: StateFlow<CarbsDialogUiState> = _uiState.asStateFlow()
 
     /** The food sheet. Its numbers only go into the dialog with [applyFood]. */
-    val food = FoodSession(viewModelScope, foodAnalyzer, foodProductLookup, persistenceLayer, aapsLogger) { uiState.value.maxCarbs }
+    val food = FoodSession(
+        viewModelScope, foodAnalyzer, foodProductLookup, persistenceLayer, aapsLogger,
+        eCarbsPercent = { preferences.get(IntKey.AdvisorECarbsPercent) }
+    ) { uiState.value.maxCarbs }
 
     sealed class SideEffect {
         data class ShowDeliveryError(val comment: String) : SideEffect()

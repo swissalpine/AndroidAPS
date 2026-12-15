@@ -13,7 +13,7 @@ class FoodProductTest {
 
     @Test
     fun `the numbers are made for the amount and rounded`() {
-        val a = pasta.analysisFor(150)
+        val a = pasta.analysisFor(150, 50)
 
         assertEquals(108, a.carbs) // 72 * 1.5
         assertEquals(2, a.fat) // 2.25
@@ -32,7 +32,7 @@ class FoodProductTest {
 
     @Test
     fun `a huge amount cannot give more than the limits`() {
-        val a = FoodProduct("Sugar", 100.0, 100.0, 100.0, null, null).analysisFor(1_000_000)
+        val a = FoodProduct("Sugar", 100.0, 100.0, 100.0, null, null).analysisFor(1_000_000, 50)
 
         assertEquals(FoodAnalysisChecks.MAX_CARBS, a.carbs)
         assertEquals(FoodAnalysisChecks.MAX_FAT_PROTEIN, a.fat)
@@ -42,7 +42,7 @@ class FoodProductTest {
 
     @Test
     fun `an amount below zero is treated as zero`() {
-        val a = pasta.analysisFor(-50)
+        val a = pasta.analysisFor(-50, 50)
 
         assertEquals(0, a.carbs)
         assertEquals(0, a.eCarbs)
@@ -50,27 +50,56 @@ class FoodProductTest {
 
     @Test
     fun `a long name is cut for the note`() {
-        assertEquals(60, pasta.copy(name = "x".repeat(200)).analysisFor(100).note.length)
+        assertEquals(60, pasta.copy(name = "x".repeat(200)).analysisFor(100, 50).note.length)
     }
 
     @Test
     fun `little fat and protein give no extended carbs`() {
-        assertEquals(FoodRules.Extended(0, 0, 0), FoodRules.extendedCarbs(fatGrams = 5, proteinGrams = 5))
-        assertEquals(FoodRules.Extended(0, 0, 0), FoodRules.extendedCarbs(fatGrams = 0, proteinGrams = 0))
+        assertEquals(FoodRules.Extended(0, 0, 0), FoodRules.extendedCarbs(fatGrams = 5, proteinGrams = 5, percent = 50))
+        assertEquals(FoodRules.Extended(0, 0, 0), FoodRules.extendedCarbs(fatGrams = 0, proteinGrams = 0, percent = 50))
     }
 
     @Test
-    fun `extended carbs follow the Warsaw method`() {
-        // 100 kcal is one unit: 3 hours. 200 kcal: 4 hours. 300 kcal: 5 hours. 400 kcal and more: 8 hours.
-        assertEquals(FoodRules.Extended(13, 60, 3), FoodRules.extendedCarbs(fatGrams = 10, proteinGrams = 10)) // 130 kcal
-        assertEquals(FoodRules.Extended(24, 60, 4), FoodRules.extendedCarbs(fatGrams = 20, proteinGrams = 15)) // 240 kcal
-        assertEquals(FoodRules.Extended(35, 60, 5), FoodRules.extendedCarbs(fatGrams = 30, proteinGrams = 20)) // 350 kcal
-        assertEquals(FoodRules.Extended(52, 60, 8), FoodRules.extendedCarbs(fatGrams = 40, proteinGrams = 40)) // 520 kcal
+    fun `extended carbs follow the Warsaw method with half of the kcal`() {
+        // The kcal of fat and protein are halved first. Then 100 kcal is one unit: 3 hours. 200 kcal: 4 hours.
+        // 300 kcal: 5 hours. 400 kcal and more: 8 hours.
+        assertEquals(FoodRules.Extended(7, 60, 3), FoodRules.extendedCarbs(fatGrams = 10, proteinGrams = 10, percent = 50)) // 130 kcal, half is 65
+        assertEquals(FoodRules.Extended(12, 60, 3), FoodRules.extendedCarbs(fatGrams = 20, proteinGrams = 15, percent = 50)) // 240 kcal, half is 120
+        assertEquals(FoodRules.Extended(25, 60, 4), FoodRules.extendedCarbs(fatGrams = 44, proteinGrams = 27, percent = 50)) // 504 kcal, half is 252
+        assertEquals(FoodRules.Extended(39, 60, 5), FoodRules.extendedCarbs(fatGrams = 60, proteinGrams = 60, percent = 50)) // 780 kcal, half is 390
+        assertEquals(FoodRules.Extended(65, 60, 8), FoodRules.extendedCarbs(fatGrams = 100, proteinGrams = 100, percent = 50)) // 1300 kcal, half is 650
+    }
+
+    @Test
+    fun `the percent decides how much of the kcal counts, and the duration follows`() {
+        // 44 g fat and 27 g protein are 504 kcal.
+        assertEquals(FoodRules.Extended(50, 60, 8), FoodRules.extendedCarbs(fatGrams = 44, proteinGrams = 27, percent = 100)) // full method
+        assertEquals(FoodRules.Extended(25, 60, 4), FoodRules.extendedCarbs(fatGrams = 44, proteinGrams = 27, percent = 50)) // 252 kcal
+        assertEquals(FoodRules.Extended(13, 60, 3), FoodRules.extendedCarbs(fatGrams = 44, proteinGrams = 27, percent = 25)) // 126 kcal
+    }
+
+    @Test
+    fun `zero percent gives no extended carbs, and a percent out of range is cut`() {
+        assertEquals(FoodRules.Extended(0, 0, 0), FoodRules.extendedCarbs(fatGrams = 44, proteinGrams = 27, percent = 0))
+        assertEquals(FoodRules.Extended(0, 0, 0), FoodRules.extendedCarbs(fatGrams = 44, proteinGrams = 27, percent = -20))
+        assertEquals(FoodRules.extendedCarbs(fatGrams = 44, proteinGrams = 27, percent = 100), FoodRules.extendedCarbs(fatGrams = 44, proteinGrams = 27, percent = 400))
+    }
+
+    @Test
+    fun `the duration follows the grams of extended carbs, 10 g is one unit`() {
+        assertEquals(3, FoodRules.durationHoursFor(1))
+        assertEquals(3, FoodRules.durationHoursFor(19))
+        assertEquals(4, FoodRules.durationHoursFor(20))
+        assertEquals(4, FoodRules.durationHoursFor(29))
+        assertEquals(5, FoodRules.durationHoursFor(30))
+        assertEquals(5, FoodRules.durationHoursFor(39))
+        assertEquals(8, FoodRules.durationHoursFor(40))
+        assertEquals(8, FoodRules.durationHoursFor(FoodAnalysisChecks.MAX_CARBS))
     }
 
     @Test
     fun `the duration never goes above the limit`() {
-        assertTrue(FoodRules.extendedCarbs(fatGrams = 300, proteinGrams = 300).durationHours <= FoodAnalysisChecks.MAX_DURATION_HOURS)
+        assertTrue(FoodRules.extendedCarbs(fatGrams = 300, proteinGrams = 300, percent = 100).durationHours <= FoodAnalysisChecks.MAX_DURATION_HOURS)
     }
 
     @Test

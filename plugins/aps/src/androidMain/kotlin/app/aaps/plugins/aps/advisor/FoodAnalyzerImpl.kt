@@ -6,6 +6,7 @@ import app.aaps.core.interfaces.food.FoodAnalysisChecks
 import app.aaps.core.interfaces.food.FoodAnalysisFailure
 import app.aaps.core.interfaces.food.FoodAnalysisResult
 import app.aaps.core.interfaces.food.FoodAnalyzer
+import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import dev.zacsweers.metro.AppScope
@@ -42,7 +43,7 @@ class FoodAnalyzerImpl(
         val small = withContext(Dispatchers.Default) { photos.take(FoodAnalysisChecks.MAX_PHOTOS).map { shrink(it) } }
         if (small.any { it == null }) return FoodAnalysisResult.Failure(FoodAnalysisFailure.BAD_RESPONSE)
         val language = AdvisorLanguage.name(preferences.get(StringKey.AdvisorLanguage))
-        return client.food(FoodPrompt.requestBody(description, small.filterNotNull(), language), key)
+        return client.food(FoodPrompt.requestBody(description, small.filterNotNull(), language), key, preferences.get(IntKey.AdvisorECarbsPercent))
     }
 
     private fun apiKey(): String = preferences.get(StringKey.AdvisorApiKey).trim()

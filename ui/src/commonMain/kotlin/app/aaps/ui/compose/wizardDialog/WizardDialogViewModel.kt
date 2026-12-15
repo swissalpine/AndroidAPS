@@ -106,7 +106,10 @@ class WizardDialogViewModel(
     val uiState: StateFlow<WizardDialogUiState> = _uiState.asStateFlow()
 
     /** The food sheet. Its numbers only go into the wizard with [applyFood]. */
-    val food = FoodSession(viewModelScope, foodAnalyzer, foodProductLookup, persistenceLayer, aapsLogger) { uiState.value.maxCarbs }
+    val food = FoodSession(
+        viewModelScope, foodAnalyzer, foodProductLookup, persistenceLayer, aapsLogger,
+        eCarbsPercent = { preferences.get(IntKey.AdvisorECarbsPercent) }
+    ) { uiState.value.maxCarbs }
 
     // A failed delivery is not reported here: the master's executor raises the BOLUS_DELIVERY_FAILED alarm itself
     sealed class SideEffect {

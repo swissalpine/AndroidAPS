@@ -29,6 +29,7 @@ import app.aaps.core.interfaces.rx.events.EventShowDialog
 import app.aaps.core.interfaces.sync.NsClient
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.ClientRole
 import app.aaps.core.keys.interfaces.Preferences
@@ -83,6 +84,7 @@ internal class CarbsDialogViewModelTest {
     @BeforeEach
     fun setUp() {
         MockitoAnnotations.openMocks(this)
+        whenever(preferences.get(IntKey.AdvisorECarbsPercent)).thenReturn(50)
         // StandardTestDispatcher does NOT run the init{}-launched initialize() coroutine (no advanceUntilIdle),
         // so construction stays clean and we test the synchronous update methods against the default state.
         Dispatchers.setMain(main)

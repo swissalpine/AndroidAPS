@@ -48,13 +48,15 @@ data class FoodProduct(
     /**
      * The proposal for [grams] of this product. The extended carbs come from the fixed rule of [FoodRules], not from a model.
      * The limits of [FoodAnalysisChecks] are applied, so a very large amount cannot give a number above them.
+     *
+     * @param eCarbsPercent the part of the fat and protein energy that counts as extended carbs, see [FoodRules.extendedCarbs]
      */
-    fun analysisFor(grams: Int): FoodAnalysis {
+    fun analysisFor(grams: Int, eCarbsPercent: Int): FoodAnalysis {
         val amount = grams.coerceIn(0, MAX_GRAMS)
         val carbs = (carbsPer100g * amount / 100.0).roundToInt().coerceIn(0, FoodAnalysisChecks.MAX_CARBS)
         val fat = (fatPer100g * amount / 100.0).roundToInt().coerceIn(0, FoodAnalysisChecks.MAX_FAT_PROTEIN)
         val protein = (proteinPer100g * amount / 100.0).roundToInt().coerceIn(0, FoodAnalysisChecks.MAX_FAT_PROTEIN)
-        val extra = FoodRules.extendedCarbs(fat, protein)
+        val extra = FoodRules.extendedCarbs(fat, protein, eCarbsPercent)
         return FoodAnalysis(
             items = listOf(FoodItem(name, amount, carbs, fat, protein)),
             carbs = carbs,
@@ -90,22 +92,35 @@ object FoodRules {
 
     /**
      * The Warsaw method: 100 kcal of fat and protein is one fat-protein unit, and it counts as 10 g of carbs. So the
-     * extended carbs are (9 * fat + 4 * protein) / 10 grams. The duration is 3 hours for one unit, 4 for two, 5 for three and
-     * 8 for four or more. They start after one hour. Under [MIN_FAT_PROTEIN_GRAMS] there are none.
+     * extended carbs are (9 * fat + 4 * protein) * percent / 100 / 10 grams. The full method (100 percent) often gives too
+     * many extended carbs, so the person can use a part of it. The percent is applied to the kcal, so the duration gets
+     * shorter in the same way as the grams (see [durationHoursFor]). They start after one hour. Under
+     * [MIN_FAT_PROTEIN_GRAMS] there are none.
+     *
+     * @param percent how much of the kcal counts, 0 to 100. 0 gives no extended carbs
      */
-    fun extendedCarbs(fatGrams: Int, proteinGrams: Int): Extended {
+    fun extendedCarbs(fatGrams: Int, proteinGrams: Int, percent: Int): Extended {
         if (fatGrams + proteinGrams < MIN_FAT_PROTEIN_GRAMS) return NONE
-        val kcal = 9 * fatGrams + 4 * proteinGrams
+        val kcal = (9 * fatGrams + 4 * proteinGrams) * percent.coerceIn(0, 100) / 100.0
         val grams = (kcal / 10.0).roundToInt().coerceIn(0, FoodAnalysisChecks.MAX_CARBS)
         if (grams == 0) return NONE
-        val units = kcal / 100
+        return Extended(grams, DELAY_MINUTES, durationHoursFor(grams))
+    }
+
+    /**
+     * The duration that belongs to an amount of extended carbs. One fat-protein unit is 10 g of extended carbs. The duration
+     * is 3 hours for one unit (also for less), 4 for two, 5 for three and 8 for four or more. At least 1 hour and at most
+     * [FoodAnalysisChecks.MAX_DURATION_HOURS]. The person can change the grams by hand, and the duration follows with this rule.
+     */
+    fun durationHoursFor(eCarbsGrams: Int): Int {
+        val units = eCarbsGrams / 10
         val hours = when {
             units >= 4 -> 8
             units == 3 -> 5
             units == 2 -> 4
             else       -> 3
         }
-        return Extended(grams, DELAY_MINUTES, hours.coerceAtMost(FoodAnalysisChecks.MAX_DURATION_HOURS))
+        return hours.coerceIn(1, FoodAnalysisChecks.MAX_DURATION_HOURS)
     }
 }
 

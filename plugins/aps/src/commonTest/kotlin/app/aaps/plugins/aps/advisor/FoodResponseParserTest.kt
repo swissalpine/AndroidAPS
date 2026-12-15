@@ -25,9 +25,6 @@ class FoodResponseParserTest {
         carbs: Int = 45,
         fat: Int = 10,
         protein: Int = 12,
-        ecarbs: Int = 0,
-        delay: Int = 0,
-        duration: Int = 0,
         confidence: String = "medium",
         items: List<Triple<String, Int, Int>> = listOf(Triple("Pasta", 150, 45))
     ) = buildJsonObject {
@@ -39,9 +36,6 @@ class FoodResponseParserTest {
         put("carbs", carbs)
         put("fat", fat)
         put("protein", protein)
-        put("ecarbs", ecarbs)
-        put("ecarbs_delay_minutes", delay)
-        put("ecarbs_duration_hours", duration)
         put("confidence", confidence)
         put("note", "Pasta, tomato sauce")
         put("reasoning", "A normal portion of pasta.")
@@ -53,21 +47,18 @@ class FoodResponseParserTest {
         putJsonArray("content") { add(buildJsonObject { put("type", "text"); put("text", answer.toString()) }) }
     }.toString()
 
-    private fun success(body: String) = assertIs<FoodAnalysisResult.Success>(AdvisorResponseParser.parseFood(200, body)).analysis
+    private fun success(body: String, eCarbsPercent: Int = 50) = assertIs<FoodAnalysisResult.Success>(AdvisorResponseParser.parseFood(200, body, eCarbsPercent)).analysis
 
-    private fun failure(status: Int, body: String) = assertIs<FoodAnalysisResult.Failure>(AdvisorResponseParser.parseFood(status, body)).reason
+    private fun failure(status: Int, body: String) = assertIs<FoodAnalysisResult.Failure>(AdvisorResponseParser.parseFood(status, body, eCarbsPercent = 50)).reason
 
     @Test
     fun `an answer is read with items, numbers and note`() {
-        val result = success(envelope(answer(fat = 4, protein = 8, ecarbs = 12, delay = 60, duration = 3, confidence = "high")))
+        val result = success(envelope(answer(fat = 4, protein = 8, confidence = "high")))
 
         assertEquals(listOf(FoodItem("Pasta", 150, 45, fat = 4, protein = 8)), result.items)
         assertEquals(45, result.carbs)
         assertEquals(4, result.fat)
         assertEquals(8, result.protein)
-        assertEquals(12, result.eCarbs)
-        assertEquals(60, result.eCarbsDelayMinutes)
-        assertEquals(3, result.eCarbsDurationHours)
         assertEquals(FoodConfidence.HIGH, result.confidence)
         assertEquals("Pasta, tomato sauce", result.note)
     }
@@ -79,9 +70,6 @@ class FoodResponseParserTest {
             put("carbs", 15)
             put("fat", 1)
             put("protein", 2)
-            put("ecarbs", 0)
-            put("ecarbs_delay_minutes", 0)
-            put("ecarbs_duration_hours", 0)
             put("confidence", "medium")
             put("note", "Bread")
             put("reasoning", "")
@@ -93,27 +81,24 @@ class FoodResponseParserTest {
     @Test
     fun `numbers over the limits are cut in code`() {
         // No items, so the totals of the model are used.
-        val result = success(envelope(answer(carbs = 900, fat = -5, protein = 5_000, ecarbs = 700, delay = 600, duration = 40, items = emptyList())))
+        val result = success(envelope(answer(carbs = 900, fat = -5, protein = 5_000, items = emptyList())))
 
         assertEquals(FoodAnalysisChecks.MAX_CARBS, result.carbs)
         assertEquals(0, result.fat)
         assertEquals(FoodAnalysisChecks.MAX_FAT_PROTEIN, result.protein)
-        assertEquals(FoodAnalysisChecks.MAX_CARBS, result.eCarbs)
-        assertEquals(FoodAnalysisChecks.MAX_DELAY_MINUTES, result.eCarbsDelayMinutes)
+        // 300 g protein is 1200 kcal, half is 600 kcal: 60 g of extended carbs and the longest duration.
+        assertEquals(60, result.eCarbs)
         assertEquals(FoodAnalysisChecks.MAX_DURATION_HOURS, result.eCarbsDurationHours)
     }
 
     @Test
     fun `without extended carbs there is no delay and no duration`() {
-        val result = success(envelope(answer(ecarbs = 0, delay = 90, duration = 4)))
+        // The items have little fat and protein.
+        val result = success(envelope(answer()))
 
+        assertEquals(0, result.eCarbs)
         assertEquals(0, result.eCarbsDelayMinutes)
         assertEquals(0, result.eCarbsDurationHours)
-    }
-
-    @Test
-    fun `extended carbs last at least one hour`() {
-        assertEquals(1, success(envelope(answer(fat = 4, protein = 8, ecarbs = 10, delay = 60, duration = 0))).eCarbsDurationHours)
     }
 
     @Test
@@ -125,16 +110,16 @@ class FoodResponseParserTest {
     }
 
     @Test
-    fun `when the sums are not the totals of the model, the extended carbs are made again with the fixed rule`() {
+    fun `the extended carbs come from the sums with the fixed rule, whatever the model wrote`() {
         fun item(name: String, grams: Int, carbs: Int, fat: Int, protein: Int) =
             buildJsonObject { put("name", name); put("grams", grams); put("carbs", carbs); put("fat", fat); put("protein", protein) }
 
         val body = buildJsonObject {
             putJsonArray("items") { add(item("Sausage", 150, 5, 30, 20)) }
             put("carbs", 5)
-            put("fat", 5) // the model forgot most of the fat, so its extended carbs are too small
+            put("fat", 5)
             put("protein", 5)
-            put("ecarbs", 1)
+            put("ecarbs", 99) // an old field: it is ignored
             put("ecarbs_delay_minutes", 30)
             put("ecarbs_duration_hours", 1)
             put("confidence", "medium")
@@ -146,18 +131,29 @@ class FoodResponseParserTest {
 
         assertEquals(30, result.fat)
         assertEquals(20, result.protein)
-        assertEquals(35, result.eCarbs) // (9 * 30 + 4 * 20) / 10
+        assertEquals(18, result.eCarbs) // (9 * 30 + 4 * 20) * 0.5 / 10
         assertEquals(60, result.eCarbsDelayMinutes)
-        assertEquals(5, result.eCarbsDurationHours) // 350 kcal is three units
+        assertEquals(3, result.eCarbsDurationHours) // 175 kcal is one unit
     }
 
     @Test
-    fun `a difference of a few grams between the sums and the totals of the model keeps the model's extended carbs`() {
-        val result = success(envelope(answer(fat = 5, protein = 9, ecarbs = 12, delay = 90, duration = 3)))
+    fun `the setting of the person decides how much of the fat and protein energy counts`() {
+        // Three items with 4 g fat and 8 g protein each: 12 g fat, 24 g protein, 204 kcal.
+        val three = listOf(Triple("A", 50, 10), Triple("B", 50, 10), Triple("C", 50, 10))
+        val body = envelope(answer(items = three))
 
-        assertEquals(12, result.eCarbs)
-        assertEquals(90, result.eCarbsDelayMinutes)
-        assertEquals(3, result.eCarbsDurationHours)
+        val full = success(body, eCarbsPercent = 100)
+        assertEquals(20, full.eCarbs)
+        assertEquals(4, full.eCarbsDurationHours)
+
+        val half = success(body, eCarbsPercent = 50)
+        assertEquals(10, half.eCarbs)
+        assertEquals(3, half.eCarbsDurationHours)
+
+        val none = success(body, eCarbsPercent = 0)
+        assertEquals(0, none.eCarbs)
+        assertEquals(0, none.eCarbsDelayMinutes)
+        assertEquals(0, none.eCarbsDurationHours)
     }
 
     @Test
